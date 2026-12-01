@@ -154,16 +154,16 @@
                 -webkit-overflow-scrolling: touch;
             }
             #scroll-stage { order: 3; }
-            #left-control-panel { padding: 10px 14px; }
-            #panel-stage1 { display: flex; flex-direction: column; gap: 8px; }
+            #left-control-panel { padding: 8px 14px; }
+            #panel-stage1 { display: flex; flex-direction: column; gap: 6px; }
             #panel-stage1.hidden, #panel-stage2.hidden { display: none; }
             #panel-stage1 > * { margin: 0; }
             #panel-stage2 { display: flex; flex-direction: column; gap: 6px; }
             #panel-stage2.hidden { display: none; }
             #panel-stage2 > * { margin: 0; }
             .m-hide { display: none !important; }
-            .cat-pill { min-height: 40px; padding-top: 6px; padding-bottom: 6px; }
-            #prayer-input { height: 3.6rem; padding: 8px 12px; }
+            .cat-pill { min-height: 36px; padding-top: 6px; padding-bottom: 6px; }
+            #prayer-input { height: 3.3rem; padding: 8px 12px; }
             #btn-shake, #btn-throw-jiaobei, #btn-confirm-stick { min-height: 44px; padding-top: 8px; padding-bottom: 8px; }
             #btn-reshake, #btn-skip-jiaobei { min-height: 40px; display: inline-flex; align-items: center; }
             #btn-clear-prayer { min-height: 32px; padding: 0 4px; }
@@ -399,6 +399,11 @@
                         亦可直接點擊或拖曳右側 3D 八角籤桶搖籤
                     </p>
                 </div>
+
+                <!-- 免責聲明入口 -->
+                <div class="text-center">
+                    <button type="button" data-open-disclaimer class="min-h-[34px] px-3 text-[13px] text-[#a88959] hover:text-[#fde047] underline font-sans-tc cursor-pointer">免責聲明</button>
+                </div>
             </div>
 
             <!-- STAGE 2：靈籤升起與擲筊確認面板 -->
@@ -596,6 +601,11 @@
                             🙏 謝恩收籤 • 重新祈願求籤
                         </button>
                     </div>
+
+                    <!-- 免責聲明（短版） -->
+                    <p class="mt-1 pt-3 border-t border-[#c9b184]/70 text-xs leading-relaxed text-[#6b5240] font-sans-tc">
+                        免責聲明：本頁為民俗文化體驗，籤號由電腦隨機產生，解說僅供參考與娛樂，不構成投資、醫療、法律等專業建議。重要決定請自行判斷，必要時諮詢專業人士。<button type="button" data-open-disclaimer class="ml-1 py-1.5 underline text-[#7c2d12] hover:text-[#9e1b1b] cursor-pointer">完整聲明</button>
+                    </p>
 
                 </div>
 
@@ -2600,6 +2610,52 @@ window.onload = function () {
     init3D();
     bindUIEvents();
 };
+</script>
+
+<!-- 免責聲明對話框 -->
+<div id="disclaimer-modal" class="hidden fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/70">
+    <div id="disclaimer-dialog" role="dialog" aria-modal="true" aria-labelledby="disclaimer-title"
+         class="w-full max-w-md max-h-[85vh] flex flex-col rounded-2xl border-2 border-[#d4af37]/80 bg-gradient-to-b from-[#2a100a] to-[#170805] shadow-2xl font-sans-tc">
+        <h2 id="disclaimer-title" class="shrink-0 px-5 pt-4 pb-2 text-lg font-black text-[#f2d694] tracking-[0.2em] text-center border-b border-[#8c6626]/50">免責聲明</h2>
+        <ol class="min-h-0 overflow-y-auto px-5 py-3 space-y-2.5 list-decimal list-outside pl-9 text-sm leading-relaxed text-[#eadbb8]">
+            <li>本網頁為民俗文化體驗與娛樂用途，與任何宮廟、宗教團體無關。</li>
+            <li>籤號與擲筊結果皆由電腦亂數產生。</li>
+            <li>籤詩解說為一般性文字，不針對個人情況，不構成投資理財、醫療、法律、感情或職涯等專業建議。</li>
+            <li>依本頁內容所做的任何決定與其結果，由使用者自行承擔。</li>
+            <li>你輸入的祈願文字只留在自己的裝置上，不會上傳或儲存。</li>
+        </ol>
+        <div class="shrink-0 px-5 pb-4 pt-2">
+            <button id="disclaimer-close" type="button" class="gold-btn w-full py-3 rounded-xl font-black text-base tracking-[0.2em] cursor-pointer">我知道了</button>
+        </div>
+    </div>
+</div>
+<script>
+(function () {
+    const modal = document.getElementById('disclaimer-modal');
+    const closeBtn = document.getElementById('disclaimer-close');
+    let lastTrigger = null;
+    function open(trigger) {
+        lastTrigger = trigger || document.activeElement;
+        modal.classList.remove('hidden');
+        closeBtn.focus();
+    }
+    function close() {
+        modal.classList.add('hidden');
+        if (lastTrigger && document.contains(lastTrigger) && lastTrigger.offsetParent !== null) lastTrigger.focus();
+        lastTrigger = null;
+    }
+    document.addEventListener('click', e => {
+        const t = e.target.closest('[data-open-disclaimer]');
+        if (t) { open(t); return; }
+        if (e.target === modal) close();
+    });
+    closeBtn.addEventListener('click', close);
+    document.addEventListener('keydown', e => {
+        if (modal.classList.contains('hidden')) return;
+        if (e.key === 'Escape') { e.preventDefault(); close(); }
+        else if (e.key === 'Tab') { e.preventDefault(); closeBtn.focus(); }   // 焦點鎖在對話框內（只有一顆按鈕）
+    });
+})();
 </script>
 </body>
 </html>
