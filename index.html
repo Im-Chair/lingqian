@@ -181,8 +181,7 @@
             #app-stage.stage-revealed #stage2-top-badge { display: none; }
             #stage3-topleft-bar { top: 6px; left: 6px; }
             #btn-restart-topleft { min-height: 36px; padding: 6px 10px; font-size: 11px; opacity: 0.92; }
-            #scroll-stage { padding: 0 8px 8px; }
-            #scroll-inner { padding-top: 8px; }
+            #scroll-stage { padding: 8px; }
             #detail-poem { gap: 20px; }
         }
 
@@ -205,6 +204,12 @@
             border-top: 2px solid #d4af37;
             border-bottom: 2px solid #d4af37;
             box-shadow: 0 6px 18px rgba(0, 0, 0, 0.75);
+        }
+
+        /* 上軸固定時，紅桿上方（離捲動區頂端一個 padding 的縫）用舞台底色擋住，宣紙捲過去就消失；
+           往上延伸 40px、往下蓋到紅桿底，兩端圓角缺口也不會露出宣紙 */
+        .scroll-roller.sticky {
+            box-shadow: 0 6px 18px rgba(0, 0, 0, 0.75), 0 -20px 0 20px #160906;
         }
 
         /* 古典直排七言絕句：強制單列直排不折行 */
@@ -490,8 +495,8 @@
         <!-- =========================================================
              3. 右側宣紙卷軸詳解區（Stage 3 確認後平滑展開佔 62% 寬度）
              ========================================================= -->
-        <section id="scroll-stage" class="px-3 pb-3 sm:px-5 sm:pb-5 lg:px-6 lg:pb-6">
-            <div id="scroll-inner" class="w-full max-w-2xl mx-auto pb-8 pt-3 sm:pt-5 lg:pt-6">
+        <section id="scroll-stage" class="p-3 sm:p-5 lg:p-6">
+            <div class="w-full max-w-2xl mx-auto pb-8">
                 
                 <!-- 上卷軸軸心 -->
                 <div class="scroll-roller h-5 rounded-full w-full flex items-center justify-between px-2.5 sticky top-0 z-20">
