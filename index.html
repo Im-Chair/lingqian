@@ -1,0 +1,2513 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>六十甲子靈籤</title>
+    <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@400;600;700;900&family=Noto+Sans+TC:wght@400;500;700&display=swap');
+
+        * { box-sizing: border-box; }
+
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            background-color: #120705;
+            font-family: 'Noto Serif TC', serif;
+            color: #f4ead5;
+            overflow: hidden;
+        }
+
+        .font-sans-tc { font-family: 'Noto Sans TC', sans-serif; }
+
+        /* =====================================================================
+           三欄式動態舞台轉場架構：
+           Stage 1 & 2: [左側步驟與擲筊欄 360px] + [中央/右側完整 3D 神案舞台 flex-1] + [右側籤詩 0px]
+           Stage 3 (確認後): [左側步驟欄收合 0px] + [3D 籤桶左移至 38%] + [右側宣紙籤詩展開 62%]
+           ===================================================================== */
+        #app-stage {
+            display: flex;
+            flex-direction: column;
+            width: 100%;
+            height: calc(100vh - 54px);
+            height: calc(100dvh - 54px);
+            overflow: hidden;
+            position: relative;
+        }
+
+        #left-control-panel {
+            width: 100%;
+            max-height: 48%;
+            flex-shrink: 0;
+            overflow-y: auto;
+            background: linear-gradient(180deg, #1e0c08 0%, #140704 100%);
+            border-bottom: 1px solid rgba(180, 134, 52, 0.55);
+            transition: width 0.75s cubic-bezier(0.22, 1, 0.36, 1),
+                        max-height 0.75s cubic-bezier(0.22, 1, 0.36, 1),
+                        opacity 0.45s ease,
+                        padding 0.6s ease;
+            z-index: 20;
+        }
+
+        #bucket-stage {
+            flex: 1 1 auto;
+            min-width: 0;
+            min-height: 0;
+            position: relative;
+            background: radial-gradient(circle at 50% 42%, #29110a 0%, #120705 80%);
+            transition: width 0.75s cubic-bezier(0.22, 1, 0.36, 1),
+                        height 0.75s cubic-bezier(0.22, 1, 0.36, 1),
+                        flex 0.75s cubic-bezier(0.22, 1, 0.36, 1);
+            overflow: hidden;
+        }
+
+        #scroll-stage {
+            width: 100%;
+            height: 0;
+            opacity: 0;
+            overflow: hidden;
+            pointer-events: none;
+            background-color: #160906;
+            transition: width 0.75s cubic-bezier(0.22, 1, 0.36, 1),
+                        height 0.75s cubic-bezier(0.22, 1, 0.36, 1),
+                        opacity 0.55s ease 0.2s;
+        }
+
+        /* 窄螢幕 (< 640px) 確認後轉場 */
+        #app-stage.stage-revealed #left-control-panel {
+            max-height: 0;
+            opacity: 0;
+            overflow: hidden;
+            border-bottom: none;
+        }
+        #app-stage.stage-revealed #bucket-stage {
+            flex: 0 0 38%;
+            height: 38%;
+            border-bottom: 1px solid rgba(180, 134, 52, 0.65);
+        }
+        #app-stage.stage-revealed #scroll-stage {
+            height: 62%;
+            opacity: 1;
+            overflow-y: auto;
+            pointer-events: auto;
+        }
+
+        /* 桌面與平板 (>= 640px) 左右並排轉場 */
+        @media (min-width: 640px) {
+            #app-stage {
+                flex-direction: row;
+            }
+            #left-control-panel {
+                width: 360px;
+                max-height: 100%;
+                height: 100%;
+                border-bottom: none;
+                border-right: 1px solid rgba(180, 134, 52, 0.6);
+            }
+            #bucket-stage {
+                flex: 1 1 auto;
+                height: 100%;
+            }
+            #scroll-stage {
+                width: 0;
+                height: 100%;
+            }
+
+            /* 確認此籤後：左側步驟欄收起、3D 籤桶平滑左移至 38%、右側宣紙卷軸展開 62% */
+            #app-stage.stage-revealed #left-control-panel {
+                width: 0;
+                max-height: 100%;
+                opacity: 0;
+                border-right: none;
+                overflow: hidden;
+            }
+            #app-stage.stage-revealed #bucket-stage {
+                flex: 0 0 38%;
+                width: 38%;
+                height: 100%;
+                border-bottom: none;
+                border-right: 1px solid rgba(180, 134, 52, 0.7);
+            }
+            #app-stage.stage-revealed #scroll-stage {
+                width: 62%;
+                height: 100%;
+                opacity: 1;
+                overflow-y: auto;
+                pointer-events: auto;
+            }
+        }
+
+        /* 手機直向 (< 640px)：籤桶在上、控制欄在下，主要按鈕不用捲動即可按到 */
+        @media (max-width: 639px) {
+            html, body { overflow-x: hidden; }
+            #bucket-stage { order: 1; flex: 0 0 40%; height: 40%; border-bottom: 1px solid rgba(180, 134, 52, 0.55); }
+            #left-control-panel {
+                order: 2;
+                flex: 1 1 0;
+                min-height: 0;
+                max-height: none;
+                border-bottom: none;
+                -webkit-overflow-scrolling: touch;
+            }
+            #scroll-stage { order: 3; }
+            #left-control-panel { padding: 10px 14px; }
+            #panel-stage1 { display: flex; flex-direction: column; gap: 8px; }
+            #panel-stage1.hidden, #panel-stage2.hidden { display: none; }
+            #panel-stage1 > * { margin: 0; }
+            #panel-stage2 { display: flex; flex-direction: column; gap: 6px; }
+            #panel-stage2.hidden { display: none; }
+            #panel-stage2 > * { margin: 0; }
+            .m-hide { display: none !important; }
+            .cat-pill { min-height: 40px; padding-top: 6px; padding-bottom: 6px; }
+            #prayer-input { height: 3.6rem; padding: 8px 12px; }
+            #btn-shake, #btn-throw-jiaobei, #btn-confirm-stick { min-height: 44px; padding-top: 8px; padding-bottom: 8px; }
+            #btn-reshake, #btn-skip-jiaobei { min-height: 40px; display: inline-flex; align-items: center; }
+            #btn-clear-prayer { min-height: 32px; padding: 0 4px; }
+            #panel-stage2 .shengjiao-lamp { transform-origin: center; }
+            #shaking-banner > div, #stage2-top-badge > div { font-size: 11px; letter-spacing: 0.08em; padding: 5px 14px; white-space: nowrap; }
+            #shaking-banner, #stage2-top-badge { top: 8px; }
+            #toggle-strict-mode { width: 16px; height: 16px; }
+            #strict-mode-label { font-size: 10px; white-space: nowrap; }
+
+            /* 第三階段：籤桶縮小，把空間讓給籤詩 */
+            #app-stage.stage-revealed #left-control-panel { flex: 0 0 0; padding: 0; min-height: 0; }
+            #app-stage.stage-revealed #bucket-stage { flex: 0 0 22%; height: 22%; }
+            #app-stage.stage-revealed #scroll-stage { height: 78%; }
+            #app-stage.stage-revealed #stage2-top-badge { display: none; }
+            #stage3-topleft-bar { top: 6px; left: 6px; }
+            #btn-restart-topleft { min-height: 36px; padding: 6px 10px; font-size: 11px; opacity: 0.92; }
+            #scroll-stage { padding: 8px; }
+            #detail-poem { gap: 20px; }
+        }
+
+        /* 宣紙質感背景 */
+        .xuan-paper {
+            background-color: #f8f2e4;
+            background-image:
+                radial-gradient(rgba(180, 145, 95, 0.14) 1px, transparent 0),
+                radial-gradient(rgba(139, 90, 43, 0.08) 1px, transparent 0),
+                linear-gradient(180deg, rgba(235, 221, 193, 0.72) 0%, rgba(248, 242, 228, 0.96) 12%, rgba(248, 242, 228, 0.96) 88%, rgba(226, 209, 176, 0.8) 100%);
+            background-size: 26px 26px, 17px 17px, 100% 100%;
+            background-position: 0 0, 11px 11px, 0 0;
+            color: #2c1810;
+            box-shadow: inset 0 0 45px rgba(138, 92, 46, 0.28), 0 14px 40px rgba(0, 0, 0, 0.72);
+        }
+
+        /* 卷軸木軸兩端 */
+        .scroll-roller {
+            background: linear-gradient(90deg, #240a07 0%, #682118 18%, #913425 50%, #682118 82%, #240a07 100%);
+            border-top: 2px solid #d4af37;
+            border-bottom: 2px solid #d4af37;
+            box-shadow: 0 6px 18px rgba(0, 0, 0, 0.75);
+        }
+
+        /* 古典直排七言絕句：強制單列直排不折行 */
+        .poem-vertical-line {
+            writing-mode: vertical-rl;
+            text-orientation: upright;
+            white-space: nowrap;
+            height: auto;
+            line-height: 1.5;
+            letter-spacing: 0.2em;
+        }
+
+        /* 靈籤朱砂印章 */
+        .vermilion-seal {
+            border: 2.5px solid #b91c1c;
+            color: #b91c1c;
+            background: rgba(185, 28, 28, 0.06);
+            box-shadow: inset 0 0 0 1px rgba(185, 28, 28, 0.45);
+        }
+
+        /* 琉璃金按鈕 */
+        .gold-btn {
+            background: linear-gradient(135deg, #e0bd4b 0%, #b08014 52%, #875b07 100%);
+            color: #1c0c04;
+            border: 1px solid #fae69e;
+            box-shadow: 0 4px 18px rgba(212, 175, 55, 0.38), inset 0 1px 1px rgba(255, 255, 255, 0.6);
+            transition: all 0.2s ease;
+        }
+        .gold-btn:hover:not(:disabled) {
+            transform: translateY(-1.5px);
+            box-shadow: 0 6px 24px rgba(212, 175, 55, 0.62), inset 0 1px 2px rgba(255, 255, 255, 0.8);
+            filter: brightness(1.06);
+        }
+        .gold-btn:active:not(:disabled) { transform: translateY(1px); }
+        .gold-btn:disabled { opacity: 0.45; cursor: not-allowed; filter: grayscale(0.35); }
+
+        /* 朱紅擲筊按鈕 */
+        .crimson-btn {
+            background: linear-gradient(135deg, #a81c1c 0%, #6e0d0d 100%);
+            color: #fdf3d7;
+            border: 1.5px solid #e5bd5c;
+            box-shadow: 0 4px 20px rgba(185, 28, 28, 0.55);
+            transition: all 0.2s ease;
+        }
+        .crimson-btn:hover:not(:disabled) {
+            transform: translateY(-1.5px);
+            box-shadow: 0 7px 26px rgba(212, 175, 55, 0.5);
+            filter: brightness(1.08);
+        }
+        .crimson-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+        /* 問事分類按鈕 */
+        .cat-pill {
+            background: rgba(36, 16, 11, 0.92);
+            border: 1px solid rgba(158, 117, 44, 0.55);
+            color: #d6ba8a;
+            transition: all 0.18s ease;
+        }
+        .cat-pill:hover {
+            border-color: #e2b857;
+            color: #fff3d6;
+        }
+        .cat-pill.active {
+            background: linear-gradient(135deg, #8c1d18 0%, #5c100d 100%);
+            border-color: #f2cf6b;
+            color: #fff6de;
+            box-shadow: 0 0 12px rgba(229, 189, 92, 0.45);
+        }
+
+        /* 古銅聖筊燈 */
+        .shengjiao-lamp {
+            width: 32px;
+            height: 32px;
+            border-radius: 9999px;
+            border: 2px solid #7c5821;
+            background: radial-gradient(circle, #2a140d 0%, #140805 100%);
+            color: #7c5821;
+            transition: all 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
+        }
+        .shengjiao-lamp.lit {
+            border-color: #fde047;
+            background: radial-gradient(circle, #fef08a 0%, #d97706 75%, #92400e 100%);
+            color: #3b1306;
+            box-shadow: 0 0 16px rgba(250, 204, 21, 0.85), inset 0 0 5px #ffffff;
+            transform: scale(1.1);
+        }
+
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: rgba(44, 24, 16, 0.14); }
+        ::-webkit-scrollbar-thumb { background: rgba(158, 117, 44, 0.65); border-radius: 3px; }
+
+        #canvas-wrapper canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            cursor: grab;
+        }
+        #canvas-wrapper canvas:active { cursor: grabbing; }
+    </style>
+</head>
+<body>
+
+    <!-- 頂部古剎匾額標題列 -->
+    <header class="w-full h-[54px] bg-gradient-to-r from-[#1a0a06] via-[#2e120c] to-[#1a0a06] border-b border-[#8c6626]/65 px-3 sm:px-6 flex items-center justify-between z-30 relative shadow-lg">
+        <div class="flex items-center gap-2.5 min-w-0">
+            <div class="w-8 h-8 rounded-full bg-gradient-to-br from-[#e2be52] to-[#7a5210] flex items-center justify-center text-[#1c0b07] font-black text-sm shadow-inner border border-[#f5e196] shrink-0">
+                甲子
+            </div>
+            <div class="truncate">
+                <h1 class="text-sm sm:text-lg font-black tracking-[0.15em] text-[#f5df9c] truncate">六十甲子靈籤<span class="hidden sm:inline"> • 三聖筊祈願殿</span></h1>
+                <p class="hidden sm:block text-[10px] text-[#c7a977] tracking-widest font-sans-tc">左側虔誠祈願搖籤 • 擲筊確認後籤桶左移・右側展開宣紙籤解</p>
+            </div>
+        </div>
+
+        <div class="flex items-center gap-2 sm:gap-3 shrink-0">
+            <!-- 嚴格三聖筊制 / 單筊速覽 切換開關 -->
+            <label class="flex items-center gap-1.5 bg-[#2b120b] border border-[#8c6626]/70 px-2.5 py-1 rounded-full cursor-pointer select-none" title="切換需連擲三聖筊或單次聖筊認證">
+                <input id="toggle-strict-mode" type="checkbox" checked class="accent-[#d4af37] w-3.5 h-3.5 cursor-pointer">
+                <span id="strict-mode-label" class="text-[11px] sm:text-xs text-[#edd298] font-sans-tc font-medium">嚴格三聖筊制</span>
+            </label>
+
+            <!-- 音效切換鈕 -->
+            <button id="btn-audio-toggle" class="flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#361710] border border-[#9e752c]/70 text-[#ecd399] text-xs font-sans-tc hover:bg-[#4a2016] transition cursor-pointer">
+                <span id="audio-icon">🔊</span>
+                <span id="audio-label" class="hidden md:inline">禪音</span>
+            </button>
+        </div>
+    </header>
+
+    <!-- 主舞台容器 -->
+    <main id="app-stage">
+
+        <!-- =========================================================
+             1. 左側固定步驟與擲筊控制欄（Stage 1 & 2 顯示，Stage 3 收合）
+             ========================================================= -->
+        <aside id="left-control-panel" class="p-3.5 sm:p-5 flex flex-col justify-between">
+            
+            <!-- STAGE 1：祈願與搖籤步驟面板 -->
+            <div id="panel-stage1" class="space-y-4">
+                <div class="border-b border-[#8c6626]/45 pb-2.5">
+                    <div class="text-xs text-[#e5be53] tracking-[0.2em] font-bold">虔誠問事儀式</div>
+                    <p class="m-hide text-[11px] text-[#c4a472] font-sans-tc mt-0.5">請依序選定類別、默念祈願後搖動右側神案籤桶</p>
+                </div>
+
+                <!-- 步驟一：選擇問事類別 -->
+                <div>
+                    <div class="flex items-center justify-between text-xs font-bold text-[#f2d694] mb-2 tracking-wider">
+                        <span>步驟一：選擇專精問事類別</span>
+                        <span class="m-hide text-[10px] text-[#b89764] font-normal font-sans-tc">鎖定領域專解</span>
+                    </div>
+                    <div class="grid grid-cols-2 gap-2 font-sans-tc">
+                        <button type="button" data-cat="事業" class="cat-pill active py-2 px-2.5 rounded-xl text-xs font-bold cursor-pointer text-left flex items-center gap-1.5">
+                            <span>💼</span><span>事業功名</span>
+                        </button>
+                        <button type="button" data-cat="財運" class="cat-pill py-2 px-2.5 rounded-xl text-xs font-bold cursor-pointer text-left flex items-center gap-1.5">
+                            <span>💰</span><span>財運投資</span>
+                        </button>
+                        <button type="button" data-cat="感情" class="cat-pill py-2 px-2.5 rounded-xl text-xs font-bold cursor-pointer text-left flex items-center gap-1.5">
+                            <span>💕</span><span>感情姻緣</span>
+                        </button>
+                        <button type="button" data-cat="抉擇" class="cat-pill py-2 px-2.5 rounded-xl text-xs font-bold cursor-pointer text-left flex items-center gap-1.5">
+                            <span>🧭</span><span>重大抉擇</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 步驟二：輸入祈願或問題文字框 -->
+                <div>
+                    <div class="flex items-center justify-between text-xs font-bold text-[#f2d694] mb-1.5 tracking-wider">
+                        <span>步驟二：默念並輸入祈願或心中疑問</span>
+                        <button id="btn-clear-prayer" type="button" class="text-[11px] text-[#b89764] hover:text-[#fde047] font-sans-tc cursor-pointer underline">
+                            清除重填
+                        </button>
+                    </div>
+                    <textarea id="prayer-input" rows="3" maxlength="80"
+                              placeholder="例如：近期轉職跳槽是否順利、升遷考核前景如何..."
+                              class="w-full bg-[#110604]/95 border border-[#8c6626] focus:border-[#f2cf6b] rounded-xl p-3 text-xs sm:text-sm text-[#f7ecd5] placeholder-[#7d6243] outline-none font-sans-tc resize-none transition leading-relaxed"></textarea>
+                </div>
+
+                <!-- 步驟三：誠心搖籤按鈕 -->
+                <div class="pt-1 space-y-2">
+                    <button id="btn-shake" type="button" class="gold-btn w-full py-3.5 px-4 rounded-xl font-black text-sm sm:text-base tracking-[0.18em] cursor-pointer flex items-center justify-center gap-2">
+                        <span>🎋</span>
+                        <span>步驟三：誠心搖籤</span>
+                    </button>
+                    <p class="m-hide text-center text-[11px] text-[#a88959] font-sans-tc">
+                        亦可直接點擊或拖曳右側 3D 八角籤桶搖籤
+                    </p>
+                </div>
+            </div>
+
+            <!-- STAGE 2：靈籤升起與擲筊確認面板 -->
+            <div id="panel-stage2" class="hidden space-y-3.5">
+                <div class="bg-[#29100a] border border-[#e5be53]/70 rounded-xl p-3 text-center">
+                    <div class="text-[11px] text-[#e5c16c] tracking-[0.2em] mb-0.5">靈籤已出桶 • 請示神明</div>
+                    <div id="panel-stick-title" class="text-xl sm:text-2xl font-black text-[#fff5d6] tracking-widest">
+                        第一籤【甲子】
+                    </div>
+                    <div class="mt-1 inline-block px-2.5 py-0.5 rounded-full bg-[#5c100d] border border-[#d4af37]/50 text-[11px] text-[#f5df9c] font-sans-tc">
+                        問事類別：<span id="panel-selected-cat">💼 事業功名</span>
+                    </div>
+                </div>
+
+                <!-- 聖筊認證進度燈 -->
+                <div class="bg-[#120603]/90 border border-[#8c6626]/65 rounded-xl p-3 text-center">
+                    <div class="text-xs text-[#d6b782] font-sans-tc mb-2">
+                        擲筊認證需獲 <strong id="required-jiao-text" class="text-[#fde047]">三枚聖筊</strong><br>
+                        <span class="m-hide text-[11px] text-[#9e8052]">（點擊下方按鈕或直接點擊神案 3D 紅筊杯）</span>
+                    </div>
+                    <div class="flex items-center justify-center gap-5">
+                        <div class="flex flex-col items-center gap-1">
+                            <div id="lamp-1" class="shengjiao-lamp flex items-center justify-center font-black text-xs">壹</div>
+                            <span class="text-[10px] text-[#b59460] font-sans-tc">第一筊</span>
+                        </div>
+                        <div class="flex flex-col items-center gap-1">
+                            <div id="lamp-2" class="shengjiao-lamp flex items-center justify-center font-black text-xs">貳</div>
+                            <span class="text-[10px] text-[#b59460] font-sans-tc">第二筊</span>
+                        </div>
+                        <div class="flex flex-col items-center gap-1">
+                            <div id="lamp-3" class="shengjiao-lamp flex items-center justify-center font-black text-xs">參</div>
+                            <span class="text-[10px] text-[#b59460] font-sans-tc">第三筊</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 擲筊即時結果回饋 -->
+                <div id="jiaobei-feedback" class="min-h-[44px] bg-[#1b0a06] border border-[#6e4d1d]/60 rounded-xl p-2.5 flex items-center justify-center text-center text-xs font-sans-tc leading-relaxed">
+                    <span class="text-[#cbb082]">請點擊「誠心擲筊請示」確認此籤是否為神明所賜</span>
+                </div>
+
+                <!-- 擲筊與確定此籤按鈕 -->
+                <div class="space-y-2">
+                    <button id="btn-throw-jiaobei" type="button" class="crimson-btn w-full py-3 px-4 rounded-xl font-black text-sm tracking-wider cursor-pointer flex items-center justify-center gap-2">
+                        <span>🌙</span>
+                        <span id="btn-throw-text">誠心擲筊請示 (0/3)</span>
+                    </button>
+
+                    <button id="btn-confirm-stick" type="button" disabled class="gold-btn w-full py-3 px-4 rounded-xl font-black text-sm tracking-wider cursor-pointer flex items-center justify-center gap-2">
+                        <span>📜</span>
+                        <span>確定此籤・右側展開籤詩</span>
+                    </button>
+                </div>
+
+                <!-- 輔助操作：重新搖籤 & 略過擲筊直接看籤 -->
+                <div class="pt-1 flex items-center justify-between gap-2 text-xs font-sans-tc">
+                    <button id="btn-reshake" type="button" class="py-1.5 px-3 rounded-lg bg-[#24110c] hover:bg-[#361a12] border border-[#7c5821]/70 text-[#bfa06e] transition cursor-pointer">
+                        🔄 重新搖桶抽籤
+                    </button>
+                    <button id="btn-skip-jiaobei" type="button" class="text-[#a88959] hover:text-[#fde047] underline cursor-pointer">
+                        略過擲筊直接看籤 →
+                    </button>
+                </div>
+            </div>
+
+            <!-- 左側底部小提示 -->
+            <div class="hidden sm:block pt-3 border-t border-[#8c6626]/30 text-[11px] text-[#8a6d43] font-sans-tc leading-relaxed">
+                心誠則靈 • 凡事秉持正念善行，籤詩指引方能助您逢凶化吉、趨吉避凶。
+            </div>
+        </aside>
+
+        <!-- =========================================================
+             2. 3D 神案舞台區（完全無遮擋呈現完整籤桶、竹籤與雙筊杯）
+             ========================================================= -->
+        <section id="bucket-stage">
+            <!-- Three.js 3D 渲染畫布層 -->
+            <div id="canvas-wrapper" class="absolute inset-0 w-full h-full z-0"></div>
+
+            <!-- 搖籤進行中頂部提示橫幅 -->
+            <div id="shaking-banner" class="hidden absolute top-4 inset-x-0 z-20 px-4 flex justify-center pointer-events-none">
+                <div class="bg-[#2b120b]/95 border-2 border-[#e5be53] rounded-full px-5 py-1.5 text-[#fae39c] text-xs sm:text-sm font-bold tracking-[0.2em] shadow-2xl animate-pulse">
+                    虔誠搖動八角籤桶 • 奉請六十甲子靈籤...
+                </div>
+            </div>
+
+            <!-- Stage 2 頂部非遮擋浮動籤號徽章 -->
+            <div id="stage2-top-badge" class="hidden absolute top-4 inset-x-0 z-10 px-4 flex justify-center pointer-events-none">
+                <div class="bg-[#240d08]/90 backdrop-blur-md border border-[#e5be53]/80 rounded-full px-5 py-1.5 shadow-xl flex items-center gap-2">
+                    <span class="w-2 h-2 rounded-full bg-[#fde047] animate-ping"></span>
+                    <span id="top-badge-text" class="text-xs sm:text-sm font-black text-[#fff3d1] tracking-[0.18em]">第一籤【甲子】</span>
+                </div>
+            </div>
+
+            <!-- Stage 3 確認後：左上角緊湊浮動控制列（不遮擋 3D 籤桶） -->
+            <div id="stage3-topleft-bar" class="hidden absolute top-3 left-3 z-20 pointer-events-auto">
+                <button id="btn-restart-topleft" type="button" class="gold-btn py-2 px-3.5 rounded-xl font-black text-xs sm:text-sm tracking-wider cursor-pointer flex items-center gap-1.5 shadow-xl">
+                    <span>🙏</span>
+                    <span>重新祈願求籤</span>
+                </button>
+            </div>
+        </section>
+
+        <!-- =========================================================
+             3. 右側宣紙卷軸詳解區（Stage 3 確認後平滑展開佔 62% 寬度）
+             ========================================================= -->
+        <section id="scroll-stage" class="p-3 sm:p-5 lg:p-6">
+            <div class="w-full max-w-2xl mx-auto pb-8">
+                
+                <!-- 上卷軸軸心 -->
+                <div class="scroll-roller h-5 rounded-full w-full flex items-center justify-between px-2.5 sticky top-0 z-20">
+                    <div class="w-3 h-3 rounded-full bg-[#d4af37]"></div>
+                    <span class="text-[11px] text-[#e8cf96] tracking-[0.28em]">六十甲子靈籤 • 聖意詳解卷軸</span>
+                    <div class="w-3 h-3 rounded-full bg-[#d4af37]"></div>
+                </div>
+
+                <!-- 宣紙籤文主體 -->
+                <div id="scroll-paper-body" class="xuan-paper mx-1.5 sm:mx-3 px-4 sm:px-7 py-5 sm:py-6 border-x-2 border-[#b5893e] space-y-5">
+                    
+                    <!-- 1. 頂部籤號、干支與朱砂吉凶印章 -->
+                    <div class="flex flex-wrap items-center justify-between gap-2 border-b-2 border-[#c8ab75] pb-4">
+                        <div>
+                            <div class="flex items-center gap-2 text-xs text-[#7c5333] tracking-widest font-bold mb-1">
+                                <span>六十甲子靈籤</span>
+                                <span class="px-2 py-0.5 bg-[#7c2d12]/10 border border-[#7c2d12]/30 rounded text-[#7c2d12]" id="detail-ganzhi">甲子籤</span>
+                            </div>
+                            <h2 id="detail-number" class="text-2xl sm:text-3xl font-black text-[#2b140c] tracking-wider">第一籤</h2>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <div class="vermilion-seal w-10 h-10 rounded flex items-center justify-center text-[11px] font-black leading-tight text-center select-none">
+                                靈籤<br>之印
+                            </div>
+                            <div id="detail-level-badge" class="vermilion-seal px-3 py-1.5 rounded-lg font-black text-sm sm:text-lg tracking-widest">
+                                上上大吉
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 2. 弟子所求祈願內容與分類標籤 -->
+                    <div class="bg-[#ede0c4] border border-[#cbb07c] rounded-xl px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                        <div>
+                            <div class="text-xs font-bold text-[#855834] tracking-wider mb-0.5">【弟子虔誠祈願內容】</div>
+                            <p id="detail-prayer" class="text-sm sm:text-base font-bold text-[#3b1c0e] break-words">心中默禱之事</p>
+                        </div>
+                        <span id="detail-focus-tag" class="self-start sm:self-center px-3 py-1 rounded-full bg-[#8c1d18] text-[#fdf3d7] text-xs font-bold tracking-wider shrink-0">
+                            💼 事業功名
+                        </span>
+                    </div>
+
+                    <!-- 3. 【本籤核心專解】置頂放大呈現使用者所選類別 -->
+                    <div class="bg-gradient-to-br from-[#fffaf0] to-[#f5e7c6] border-2 border-[#9e1b1b] rounded-2xl p-4 sm:p-5 shadow-md">
+                        <div class="flex items-center justify-between mb-2">
+                            <span id="detail-core-title" class="text-sm sm:text-base font-black text-[#9e1b1b] tracking-wider">
+                                ★ 【本籤核心專解 • 💼 事業功名】
+                            </span>
+                            <span class="text-[11px] font-bold text-[#8c5a2b] bg-[#e8d5ae] px-2 py-0.5 rounded shrink-0">精準斷語</span>
+                        </div>
+                        <p id="detail-core-content" class="text-sm sm:text-[15.5px] text-[#261108] font-bold leading-relaxed font-sans-tc">
+                        </p>
+                    </div>
+
+                    <!-- 4. 古典直排七言絕句籤詩（每句嚴格單列直排不折行）與傳統典故 -->
+                    <div class="bg-[#fbf7ed] border border-[#cbb07c] rounded-xl p-4 sm:p-6">
+                        <div class="text-center text-xs font-bold text-[#9e241b] tracking-[0.35em] mb-4">— 聖 意 籤 詩 —</div>
+                        <div class="w-full overflow-x-auto py-2">
+                            <div id="detail-poem" class="flex flex-row-reverse justify-center items-start gap-6 sm:gap-10 min-w-max mx-auto text-lg sm:text-xl font-black text-[#241109] select-text">
+                            </div>
+                        </div>
+                        <!-- 歷史典故 -->
+                        <div class="mt-4 pt-3.5 border-t border-[#dec89e] flex items-start gap-2.5 text-left">
+                            <span class="px-2 py-0.5 bg-[#7c2d12] text-[#fdf3d7] text-xs font-bold rounded shrink-0 mt-0.5">典故</span>
+                            <p id="detail-story" class="text-xs sm:text-sm text-[#4e3020] leading-relaxed font-sans-tc"></p>
+                        </div>
+                    </div>
+
+                    <!-- 5. 詩意白話詳解 -->
+                    <div>
+                        <h3 class="text-sm font-black text-[#7c2d12] tracking-widest flex items-center gap-2 mb-1.5">
+                            <span class="w-2 h-2 rotate-45 bg-[#9e241b]"></span>
+                            籤詩白話詳解
+                        </h3>
+                        <p id="detail-poetic-meaning" class="text-xs sm:text-sm text-[#331d12] leading-relaxed font-sans-tc bg-[#f2e7cf]/70 p-3.5 rounded-xl border border-[#d6be92]">
+                        </p>
+                    </div>
+
+                    <!-- 6. 事業 / 財運 / 感情 / 抉擇 四大面向完整指引 -->
+                    <div>
+                        <h3 class="text-sm font-black text-[#7c2d12] tracking-widest flex items-center gap-2 mb-2">
+                            <span class="w-2 h-2 rotate-45 bg-[#9e241b]"></span>
+                            四大面向完整運勢指引
+                        </h3>
+                        <div id="detail-all-categories" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 font-sans-tc text-xs sm:text-sm">
+                        </div>
+                    </div>
+
+                    <!-- 7. 趨吉避凶錦囊 -->
+                    <div class="bg-[#efe2c4] border-l-4 border-[#9e1b1b] rounded-r-xl p-3.5 font-sans-tc">
+                        <div class="text-xs sm:text-sm font-black text-[#821912] mb-1">✦ 趨吉避凶錦囊（宜忌與關鍵時機）</div>
+                        <p id="detail-advice" class="text-xs sm:text-sm text-[#2c1810] font-medium leading-relaxed"></p>
+                    </div>
+
+                    <!-- 8. 底部返回按鈕 -->
+                    <div class="pt-1">
+                        <button id="btn-restart-bottom" class="gold-btn w-full py-3 rounded-xl font-black text-sm sm:text-base tracking-[0.2em] cursor-pointer">
+                            🙏 謝恩收籤 • 重新祈願求籤
+                        </button>
+                    </div>
+
+                </div>
+
+                <!-- 下卷軸軸心 -->
+                <div class="scroll-roller h-5 rounded-full w-full flex items-center justify-between px-2.5">
+                    <div class="w-3 h-3 rounded-full bg-[#d4af37]"></div>
+                    <div class="w-3 h-3 rounded-full bg-[#d4af37]"></div>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+<script>
+/**
+ * ============================================================================
+ * 1. 完整「六十甲子靈籤」傳統資料庫（60 首全收錄，嚴格依傳統干支順序編排）
+ * ============================================================================
+ */
+const GANZHI_60 = [
+    "甲子", "甲寅", "甲辰", "甲午", "甲申", "甲戌",
+    "乙丑", "乙卯", "乙巳", "乙未", "乙酉", "乙亥",
+    "丙子", "丙寅", "丙辰", "丙午", "丙申", "丙戌",
+    "丁丑", "丁卯", "丁巳", "丁未", "丁酉", "丁亥",
+    "戊子", "戊寅", "戊辰", "戊午", "戊申", "戊戌",
+    "己丑", "己卯", "己巳", "己未", "己酉", "己亥",
+    "庚子", "庚寅", "庚辰", "庚午", "庚申", "庚戌",
+    "辛丑", "辛卯", "辛巳", "辛未", "辛酉", "辛亥",
+    "壬子", "壬寅", "壬辰", "壬午", "壬申", "壬戌",
+    "癸丑", "癸卯", "癸巳", "癸未", "癸酉", "癸亥"
+];
+
+function numToChinese(n) {
+    const digits = ["", "一", "二", "三", "四", "五", "六", "七", "八", "九"];
+    if (n === 10) return "第十籤";
+    if (n < 10) return `第${digits[n]}籤`;
+    const tens = Math.floor(n / 10);
+    const ones = n % 10;
+    const tensStr = tens === 1 ? "十" : `${digits[tens]}十`;
+    return `第${tensStr}${digits[ones]}籤`;
+}
+
+const RAW_FORTUNES_60 = [
+    {
+        level: "上上大吉",
+        story: "包公請雷驚仁宗（宋仁宗感念忠良，天雷示警昭雪沉冤，萬象更新）",
+        poem: ["日出便見風雲散，", "光明清淨照世間。", "一向前途通大道，", "萬事清吉保平安。"],
+        poeticMeaning: "太陽升起後漫天風雲瞬間消散，光明清淨普照大地。只要秉持正道向前邁進，前方即是康莊大道，萬事清吉順遂。",
+        categories: {
+            "事業": "過去的誤解、小人阻礙或卡關專案即將雲開見月，適合大膽提出新計畫或爭取核心職位。",
+            "財運": "財務陰霾一掃而空，正財穩步上升，過去停滯的款項或投資有望順利回流。",
+            "感情": "雙方心結徹底解開，關係重回陽光清朗；單身者近期在公開社交場合極易遇見正緣。",
+            "抉擇": "無須再猶豫徘徊！選擇陽光、正大光明且能發揮長才的選項，放手去做必獲全勝。"
+        },
+        advice: "宜主動出擊、公開透明行事；忌畏首畏尾或心存僥倖。辰時與午時為最佳行動時機。"
+    },
+    {
+        level: "中吉籤",
+        story: "趙子龍救阿斗（長坂坡單騎救主，歷經重重險阻終得突圍建功）",
+        poem: ["於今此景正當時，", "看看欲吐百花魁。", "若能遇得春色到，", "一灑清吉脫塵埃。"],
+        poeticMeaning: "眼前的處境正處於含苞待放的關鍵時刻，只要等到春風吹拂、時機一到，便能洗去塵埃、百花齊放。",
+        categories: {
+            "事業": "目前正處於蓄勢待發的累積期，切勿急於一時跳槽，再堅持一季必有貴人提拔。",
+            "財運": "先苦後甘之象，短期雖有資金周轉壓力，但中長期布局將在未來幾個月開花結果。",
+            "感情": "感情尚在萌芽醞釀階段，多一份耐心陪伴與傾聽，切忌急躁逼迫對方表態。",
+            "抉擇": "若問是否立刻變動，建議「先緩後動」；保留現有基礎並暗中籌備，待時機成熟再切換。"
+        },
+        advice: "宜厚積薄發、耐心打磨細節；忌半途而廢或急功近利。春季及農曆初一、十五前後運勢轉旺。"
+    },
+    {
+        level: "下下籤",
+        story: "薛仁貴回家（功成返鄉卻誤傷親兒丁山，樂極生悲之警醒）",
+        poem: ["勸君把定心莫虛，", "天註衣祿自有餘。", "和合重重常吉慶，", "時來終遇得明珠。"],
+        poeticMeaning: "勸你務必穩住心神切莫心虛慌亂，命中所屬的福祿自有定數。唯有心平氣和、圓融處事，待時運到來終能尋得明珠。",
+        categories: {
+            "事業": "近期容易因過度焦慮而判斷失誤，切忌在情緒波動下遞出辭呈或與主管起衝突。",
+            "財運": "防範因衝動消費或聽信小道消息而破財，守住現有存款便是最大獲利。",
+            "感情": "切忌因一時疑心而口出惡言傷害最親近的人，冷靜溝通才能避免遺憾。",
+            "抉擇": "目前心神未定、資訊不全，所有重大決定一律建議「暫緩執行」，靜心沉澱七日再議。"
+        },
+        advice: "宜定心靜氣、三思而行；忌衝動暴躁、盲目跟風。遇事多向長輩或冷靜友人請益。"
+    },
+    {
+        level: "中吉籤",
+        story: "盧龍王次女招親（良緣需經考驗，真誠相待終獲佳偶與助力）",
+        poem: ["風恬浪靜可行船，", "恰是中秋月一輪。", "凡事不須多憂慮，", "福祿自有慶家門。"],
+        poeticMeaning: "江面風平浪靜正適合揚帆行船，運勢宛如中秋滿月般圓滿皎潔。凡事無須過度憂慮，福祿自然降臨家門。",
+        categories: {
+            "事業": "工作環境趨於穩定和諧，團隊合作順暢，適合推動跨部門協調或簽訂長期合約。",
+            "財運": "財運平穩上升，適合定期定額或穩健型資產配置，切忌貪求高風險短線暴利。",
+            "感情": "花好月圓之象！有伴者感情甜蜜穩定，單身者有望透過親友介紹結識良伴。",
+            "抉擇": "選擇「穩健、和諧、能兼顧家庭與生活品質」的方案，將為你帶來長遠福報。"
+        },
+        advice: "宜順勢而為、以和為貴；忌節外生枝、自尋煩惱。農曆十五滿月前後利於重要會談。"
+    },
+    {
+        level: "上吉籤",
+        story: "王剪戰袁達（名將沙場對陣，憑藉深厚謀略與實力克敵制勝）",
+        poem: ["只恐前途命有變，", "勸君作急可宜先。", "且守長江無大事，", "命逢太白守身邊。"],
+        poeticMeaning: "只怕局勢隨時可能產生變化，勸你把握先機果斷行動；只要守住核心陣地便無大礙，自會有貴人星在旁守護。",
+        categories: {
+            "事業": "市場競爭激烈，必須搶占先機！同時務必守住你的核心客戶與專業優勢，切勿分心。",
+            "財運": "見好就收、落袋為安最為關鍵，切莫因貪心而錯過最佳獲利了結點。",
+            "感情": "遇到心儀對象宜主動出擊表白，莫等他人捷足先登；有伴者需多用心經營陪伴。",
+            "抉擇": "當斷則斷！優先選擇「能掌握主導權、且不脫離自身核心強項」的路線。"
+        },
+        advice: "宜果斷搶先、固守根本；忌猶豫不決、戰線拉得過長。西方與西北方為貴人方位。"
+    },
+    {
+        level: "中平籤",
+        story: "鳥精亂宋朝（妖霧一時遮蔽視線，唯有堅守正道方能識破假象）",
+        poem: ["風雲致雨落洋洋，", "天災時氣必有傷。", "命內此事難和合，", "更逢一足出外鄉。"],
+        poeticMeaning: "狂風暴雨傾盆而下，大環境氣候不佳難免有所損傷。所問之事目前難以圓滿契合，若能暫時抽離原環境反有轉機。",
+        categories: {
+            "事業": "大環境或公司內部正處動盪調整期，切勿硬碰硬，可考慮申請外派、出差或轉換跑道。",
+            "財運": "大環境行情不佳，嚴防套牢與連帶擔保風險，保留現金部位靜待風雨過去。",
+            "感情": "雙方價值觀或生活步調難以磨合，短暫保持距離冷靜思考，比勉強綁在一起更好。",
+            "抉擇": "原路已現阻礙，若問去留，選擇「離開舒適圈、另闢新局」反而能避開正面衝擊。"
+        },
+        advice: "宜避實擊虛、靈活變通；忌固執己見、在逆風中硬撐。外出散心有助釐清思緒。"
+    },
+    {
+        level: "上吉籤",
+        story: "國公暗察白袍將（微服私訪識得真英雄，才華終被伯樂發掘）",
+        poem: ["雲開月出正分明，", "不須進退問前程。", "婚姻皆由天註定，", "和合清吉萬事成。"],
+        poeticMeaning: "烏雲散去明月高掛，一切是非曲直已然分明，無須再為前途進退猶豫。良緣與合作皆由天定，和諧順遂萬事可成。",
+        categories: {
+            "事業": "你的低調努力已被高層看在眼裡，即將獲得公開肯定與實質晉升，無須懷疑自己。",
+            "財運": "投資方向清晰明朗，與誠信夥伴合作求財將能獲得雙贏局面。",
+            "感情": "天作之合之象！迷霧散去後看清彼此真心，極適合訂婚、結婚或公開戀情。",
+            "抉擇": "答案已經非常清楚明朗，無須再反覆試探，順從你內心最篤定的那個選擇即可。"
+        },
+        advice: "宜坦蕩自信、促成合作；忌多疑猜忌、畫地自限。夜間靜思常有靈感湧現。"
+    },
+    {
+        level: "上上籤",
+        story: "薛仁貴征東（白袍小將跨海東征，屢建奇功威震三軍）",
+        poem: ["禾稻看看結成完，", "此事必定兩相全。", "回到家中寬心坐，", "妻兒鼓舞樂團圓。"],
+        poeticMeaning: "田裡的禾稻眼看即將成熟收割，你所期盼的事情必定能夠兩全其美。回到家中安心靜候佳音，全家歡欣鼓舞喜慶團圓。",
+        categories: {
+            "事業": "長期耕耘的專案即將迎來豐碩成果，名聲與實質獎金兼得，可謂事業家庭兩得意。",
+            "財運": "豐收之象！本業收入與投資回報同步進帳，財務狀況大幅改善。",
+            "感情": "感情修成正果，有婚嫁、添丁或購屋成家之喜，家人亦全力支持。",
+            "抉擇": "無須在兩者間痛苦割捨，此籤顯示有機會找到「兩全其美、兼顧雙方利益」的雙贏方案。"
+        },
+        advice: "宜感恩分享、乘勝追擊；忌獨攬功勞、冷落家人。秋季收成之時運勢最旺。"
+    },
+    {
+        level: "中平籤",
+        story: "龍虎交會（兩雄相遇各懷絕技，需以智慧化解衝突方能共榮）",
+        poem: ["龍虎相隨在深山，", "君爾何須背後看。", "不知此去相愛愉，", "他日與我卻無干。"],
+        poeticMeaning: "龍與虎在深山中相遇同行，你又何必頻頻回頭張望疑慮？眼前看似熱鬧的合作，若理念不合，他日終究各奔東西。",
+        categories: {
+            "事業": "身邊出現實力強勁的競爭者或合作對象，務必看清彼此利益結構，切勿盲目交心。",
+            "財運": "合夥投資需謹慎，帳目與權責務必白紙黑字寫清楚，避免日後分潤糾紛。",
+            "感情": "對象條件雖好但個性強勢，相處容易暗中較勁，需思考兩人是否真正適合長久。",
+            "抉擇": "切勿被表面風光或他人鼓吹所迷惑，選擇「自己能完全掌控、不依賴他人臉色」的路。"
+        },
+        advice: "宜獨立自主、保持警覺；忌盲從合夥、回頭留戀過去。專注自身實力最為可靠。"
+    },
+    {
+        level: "下下籤",
+        story: "岳飛掠秦檜（忠良受制於權奸，壯志難伸需防暗箭傷人）",
+        poem: ["花開結子一半枯，", "可惜今年汝虛度。", "漸漸日落西山去，", "勸君不用向前途。"],
+        poeticMeaning: "花朵雖開但結出的果實卻有一半乾枯，可惜今年恐有白忙一場之嘆。眼看夕陽西下時機已過，勸你暫且收斂鋒芒莫再強求。",
+        categories: {
+            "事業": "專案恐遭腰斬或成果被他人收割，此時不宜強出頭爭功，保住飯碗與健康為重。",
+            "財運": "投資恐面臨半途縮水或虧損，切忌加碼攤平，應立即停損並縮減開支。",
+            "感情": "感情熱度逐漸冷卻，付出與回報不成正比，強求只會讓彼此更加疲憊。",
+            "抉擇": "若問是否投入新計畫或挽回舊局，此籤明確指示「不宜前行」，及時止損方為上策。"
+        },
+        advice: "宜收斂鋒芒、休養生息；忌逆勢加碼、意氣用事。把重心轉回自我進修與身心調養。"
+    },
+    {
+        level: "中吉籤",
+        story: "韓文公過秦嶺湘子掃雪（雪擁藍關馬不前，幸得親族仙緣指點迷津）",
+        poem: ["靈雞漸漸見分明，", "凡事且看子丑寅。", "雲開月出照天下，", "郎君即便見太平。"],
+        poeticMeaning: "清晨雄雞報曉後天色漸漸分明，凡事只要熬過深夜子、丑、寅三個時辰，雲開月出照耀天下，你便能迎來太平順境。",
+        categories: {
+            "事業": "黎明前的黑暗即將過去！預計在農曆十一、十二月或明年正月迎來重大轉機。",
+            "財運": "資金吃緊的狀況將逐步緩解，年底至明春之間會有明顯的進帳好消息。",
+            "感情": "歷經冷戰與考驗後，雙方終於敞開心扉溝通，關係重回平靜溫暖。",
+            "抉擇": "目前正處於黑夜交接之際，再忍耐觀察一段短時間，天亮後答案自然浮現。"
+        },
+        advice: "宜耐心守候、黎明將至；忌在黎明前夕輕言放棄。清晨時分頭腦最清醒，適合做規劃。"
+    },
+    {
+        level: "上吉籤",
+        story: "智遠戰瓜精（劉智遠勇除瓜田精怪，意外掘得兵書寶劍成就帝業）",
+        poem: ["長江風浪漸漸靜，", "于今得進可安寧。", "必有貴人相扶助，", "凶事脫出見太平。"],
+        poeticMeaning: "長江上的驚濤駭浪已漸漸平息，如今向前邁進終於可以安穩無憂。必定會有貴人出手大力相助，脫離險境重見太平。",
+        categories: {
+            "事業": "部門改組或危機風波正式落幕，接下來將有資深貴人提攜，業務步入正軌。",
+            "財運": "過去的財務危機解除，透過貴人引薦可獲得穩健且安全的獲利管道。",
+            "感情": "外界的干擾與阻礙消失，兩人感情在親友祝福下穩定升溫。",
+            "抉擇": "風浪已過，此時可以放心大膽向前跨出那一步，遇難自會有貴人相助。"
+        },
+        advice: "宜勇敢邁進、廣結善緣；忌仍沉浸在過去的陰影中裹足不前。"
+    },
+    {
+        level: "中平籤",
+        story: "撐渡伯行舟（老船夫穩健掌舵，遇暗礁需順水推舟方保平安）",
+        poem: ["命中正逢羅孛關，", "用盡心機總未休。", "作福祈神難得過，", "恰是行舟上高灘。"],
+        poeticMeaning: "命運正好碰上阻礙關卡，即便用盡心機盤算依然難以順暢。好比行船不小心擱淺在高灘上，硬推只會損傷船身。",
+        categories: {
+            "事業": "目前遇到制度或權力結構的硬性瓶頸，光靠個人小聰明難以突破，宜暫時低調蟄伏。",
+            "財運": "資金容易卡在固定資產或帳款中無法動彈，切勿借高利或短債周轉。",
+            "感情": "關係陷入僵局與冷戰，越是用盡心機試探越容易反效果，宜真誠道歉或暫時冷靜。",
+            "抉擇": "兩個選項目前皆有暗礁，建議「按兵不動」，等大環境水位上漲再行定奪。"
+        },
+        advice: "宜誠心修德、靜待水位回升；忌強行硬闖、耍弄權謀。"
+    },
+    {
+        level: "上上籤",
+        story: "桃園三結義（劉關張異姓結拜，同心同德開創千秋偉業）",
+        poem: ["財中漸漸見分明，", "花開花謝結子成。", "寬心且看月中桂，", "郎君即便見太平。"],
+        poeticMeaning: "財利與得失已漸漸清晰分明，經歷花開花謝後終於結出飽滿果實。放寬心胸欣賞月宮丹桂，好消息即將傳來。",
+        categories: {
+            "事業": "適合與理念契合的夥伴結盟創業或共同負責大案，同心協力必能名利雙收。",
+            "財運": "財運極佳！投資報酬率清晰可見，農曆八月中秋前後更有一波豐厚收穫。",
+            "感情": "情投意合、心靈相通，單身者有望在藝文或朋友聚會中遇見靈魂伴侶。",
+            "抉擇": "選擇「能與優秀團隊並肩作戰、利益共享」的選項，成功機率將倍增。"
+        },
+        advice: "宜團隊合作、寬心待時；忌獨斷獨行、斤斤計較小利。"
+    },
+    {
+        level: "中吉籤",
+        story: "渭水河太公釣魚（姜子牙直鉤垂釣八十載，終遇周文王禮聘拜相）",
+        poem: ["八十原來是太公，", "看看晚景遇文王。", "目下緊事休相問，", "勸君且守待運通。"],
+        poeticMeaning: "姜太公直到八十歲高齡才在晚年遇見賞識他的周文王。眼下急迫的事情先別急著追問結果，勸你安心守成等待時運亨通。",
+        categories: {
+            "事業": "大器晚成之象！你現在做的事短期內不會立刻爆紅，但只要堅持標準，必遇伯樂。",
+            "財運": "適合長線價值投資與退休規劃，短期投機無利可圖，時間是你最好的朋友。",
+            "感情": "良緣來得較晚但品質極佳，切勿因為年齡或周遭催促而將就。",
+            "抉擇": "不要選短期速成的誘惑，請選擇「能經得起時間考驗、越陳越香」的長遠道路。"
+        },
+        advice: "宜耐心沉潛、修養內功；忌心浮氣躁、頻繁更換目標。"
+    },
+    {
+        level: "中平籤",
+        story: "李世民遊地府（唐太宗歷經生死劫數，悟得行善積德方能延壽安邦）",
+        poem: ["不須作福不須求，", "用盡心機總未休。", "陽世不知陰世事，", "官法如爐不自由。"],
+        poeticMeaning: "無須刻意求神作福，也別再用盡心機鑽營算計。世人往往只看表面得失，卻不知因果法度嚴明，心存僥倖終將受限。",
+        categories: {
+            "事業": "務必嚴守法規與公司制度，切勿遊走灰色地帶或走後門，踏實做事方能自保。",
+            "財運": "嚴防稅務、合約或法律糾紛破財，來路不明的偏財千萬不可碰。",
+            "感情": "感情中若有隱瞞或欺騙，近期極易東窗事發，唯有坦白從寬才能化解危機。",
+            "抉擇": "凡是帶有「投機取巧、不合規範」成分的選項一律排除，選擇最合乎法理的那條路。"
+        },
+        advice: "宜奉公守法、端正心念；忌投機取巧、心存僥倖。"
+    },
+    {
+        level: "上吉籤",
+        story: "薛仁貴被困白虎關（雖一時受困重圍，終得援軍解圍反敗為勝）",
+        poem: ["舊恨重重未改為，", "家中禍患不臨身。", "須當謹防宜作福，", "龍蛇交會得和合。"],
+        poeticMeaning: "過去積壓的遺憾雖尚未完全化解，但幸好災禍並未真正傷及根本。只要謹慎防範並多行善事，在辰巳交會之際便能迎刃而解。",
+        categories: {
+            "事業": "舊專案的遺留問題雖令人頭痛，但不會影響你的核心地位，農曆三、四月可順利解決。",
+            "財運": "小有波動但無大礙，適合撥出部分資金行善或進修，以轉化破財運勢。",
+            "感情": "過往心結需要時間慢慢撫平，切勿翻舊帳，多創造新的美好回憶即可和好。",
+            "抉擇": "優先選擇「風險可控、能逐步消化歷史包袱」的方案，避免全盤推翻重來。"
+        },
+        advice: "宜謹慎防微、行善積福；忌舊事重提、怨天尤人。"
+    },
+    {
+        level: "下下籤",
+        story: "楊管醉玉仝坐馬（酒醉失態誤大事，警醒世人須戒除貪歡與疏忽）",
+        poem: ["君爾寬心且自由，", "門庭清吉家無憂。", "財寶自然終吉利，", "凡事無傷不用求。"],
+        poeticMeaning: "表面看似寬心自由、家門清吉，實則暗喻過度安逸鬆懈反而容易錯失良機，凡事不可強求。",
+        categories: {
+            "事業": "切勿滿足於現狀而鬆懈警覺，競爭對手正在暗中追趕，宜居安思危。",
+            "財運": "財運平平，不可因手頭略有餘裕便揮霍無度，應檢視不必要的固定開銷。",
+            "感情": "相處過於隨性容易忽略對方感受，多花點心思製造儀式感能避免感情變淡。",
+            "抉擇": "切勿因為貪圖輕鬆安逸而做出選擇，稍微辛苦但有成長性的路才是正解。"
+        },
+        advice: "宜居安思危、自律自省；忌貪杯誤事、得過且過。"
+    },
+    {
+        level: "中吉籤",
+        story: "紅孩兒截住路（前行之路突遇頑童阻攔，需借觀音法力以智取勝）",
+        poem: ["富貴由命天註定，", "心高必然誤君期。", "不然且回依舊路，", "雲開月出自分明。"],
+        poeticMeaning: "富貴榮華皆有定數，若心比天高、好高騖遠反而會耽誤你的佳期。不如暫時退回原本熟悉的道路，待雲開月出一切自然分明。",
+        categories: {
+            "事業": "切勿盲目跨界到完全陌生的領域，回到你最擅長的本業深耕，反而能快速出頭。",
+            "財運": "不熟不做！遠離你看不懂的金融商品，專注本業與熟悉標的才能穩健獲利。",
+            "感情": "擇偶條件切勿過於理想化而挑剔，珍惜眼前真心對你好的人才是幸福。",
+            "抉擇": "若在「冒險跨界」與「回歸本業」之間猶豫，此籤明確建議選擇後者（依舊路）。"
+        },
+        advice: "宜務實謙遜、回歸本位；忌眼高手低、盲目跨界。"
+    },
+    {
+        level: "上吉籤",
+        story: "孫悟空大鬧天宮（本領高強驚動天庭，終需收斂心性方成正果）",
+        poem: ["前途功名未得意，", "只恐命內有交加。", "兩家必定防損失，", "勸君且退莫咨嗟。"],
+        poeticMeaning: "目前功名尚未完全得意，只怕命運中仍有變數交錯。雙方交鋒必定各有損失，勸你暫且退讓一步，無須為此嘆息。",
+        categories: {
+            "事業": "才華雖高但鋒芒太露易招忌，與上司或客戶起爭執時退一步海闊天空。",
+            "財運": "與人爭利恐兩敗俱傷，商業談判適度讓利反而能保住長遠合作關係。",
+            "感情": "情侶吵架切忌爭贏了道理卻輸了感情，主動低頭示好反能贏得對方疼惜。",
+            "抉擇": "面對正面衝突的選項時，選擇「退讓、妥協、不正面硬碰」的策略最為有利。"
+        },
+        advice: "宜以退為進、收斂鋒芒；忌恃才傲物、爭強好勝。"
+    },
+    {
+        level: "上上籤",
+        story: "朱壽昌尋母在長安（孝感動天萬里尋親，終在長安母子重逢）",
+        poem: ["十方佛法有靈通，", "大難禍患不相同。", "紅日當空常照耀，", "還有貴人到家堂。"],
+        poeticMeaning: "十方神佛法力無邊靈驗無比，再大的困難禍患都能逢凶化吉。紅日高掛當空照耀，更有大貴人親自登門相助。",
+        categories: {
+            "事業": "遭遇難題時切勿孤軍奮戰，主動向長輩、恩師或高層求助，必獲強力奧援。",
+            "財運": "逢凶化吉之象，資金缺口將在關鍵時刻獲得家族或貴人及時雨挹注。",
+            "感情": "長輩與家人將成為你們感情最強大的後盾，單身者亦容易透過家族長輩牽線脫單。",
+            "抉擇": "選擇「有長輩貴人支持、能獲得外部資源奧援」的那個方向，必能順利成事。"
+        },
+        advice: "宜孝親敬長、虛心求援；忌閉門造車、孤芳自賞。"
+    },
+    {
+        level: "中吉籤",
+        story: "周文王為姜太公拖車（禮賢下士誠意感動天，終得賢臣輔佐八百年基業）",
+        poem: ["太公家業八十成，", "月出光輝四海明。", "命內自然逢大吉，", "茅屋中間百事亨。"],
+        poeticMeaning: "姜太公直到八十歲才成就一番大業，宛如明月升起光輝照亮四海。只要時機一到自然大吉大利，即便身處簡樸環境也能百事亨通。",
+        categories: {
+            "事業": "不問出身與資源多寡，憑藉真才實學與誠信口碑，必能逐步建立屬於自己的王國。",
+            "財運": "白手起家、積少成多之象，踏實經營正業終能累積可觀財富。",
+            "感情": "真愛不在乎物質條件奢華，簡樸真誠的相處反而能細水長流、白頭偕老。",
+            "抉擇": "不要被華麗的包裝迷惑，選擇「內涵紮實、能讓你發揮真本事」的樸實選項。"
+        },
+        advice: "宜誠信待人、踏實築基；忌慕虛榮、急於求成。"
+    },
+    {
+        level: "上吉籤",
+        story: "周玉姐可遇陳春生（有情人終成眷屬，歷經波折喜結良緣）",
+        poem: ["欲去長江水闊茫，", "前途未遂運未通。", "如今絲綸常在手，", "只恐魚水不相逢。"],
+        poeticMeaning: "想要渡過浩瀚長江卻見江水茫茫，目前前途尚未完全順遂。雖然手中緊握釣竿與絲線，但仍需等待魚兒上鉤的契機。",
+        categories: {
+            "事業": "專業技能（絲綸）你都已經具備，唯獨欠缺一個合適的舞台與窗口，宜積極投遞履歷與曝光。",
+            "財運": "工具與本金皆已備齊，但市場尚未出現明確買點，耐心持幣觀望。",
+            "感情": "你已做好戀愛準備，但彼此生活圈尚未交集，建議多參加興趣社團增加相遇機會。",
+            "抉擇": "條件已具足但時機稍早，建議「先做好萬全準備，等對方先釋出善意再行動」。"
+        },
+        advice: "宜整裝待發、增加曝光；忌盲目撒網、耗盡精力。"
+    },
+    {
+        level: "中平籤",
+        story: "秦叔寶救李淵（危急關頭仗義相救，種下日後凌煙閣功臣之善因）",
+        poem: ["月出光輝四海明，", "前途祿位見太平。", "浮雲掃退終無事，", "可保禍患不臨身。"],
+        poeticMeaning: "明月升起光輝照耀四海，前途功名與職位漸趨太平安穩。將心中的浮雲雜念掃除後終究平安無事，可保禍患不致降臨。",
+        categories: {
+            "事業": "樂於協助同事解決困難將為你贏得好人緣，職場風波平息後位置更加穩固。",
+            "財運": "收支趨於平衡，過去的財務隱憂解除，適合穩健守成。",
+            "感情": "放下對伴侶的過度控制與猜疑（浮雲），感情立刻重回清朗甜蜜。",
+            "抉擇": "選擇「能助人利他、心安理得」的方案，善因必將結出善果。"
+        },
+        advice: "宜熱心助人、掃除疑慮；忌斤斤計較、自我設限。"
+    },
+    {
+        level: "中吉籤",
+        story: "鳳嬌觀音庵問籤（虔誠問道指點迷津，看破迷障重獲新生）",
+        poem: ["總是前途莫心勞，", "求神問聖枉是多。", "但看雞犬日過後，", "不須作福事如何。"],
+        poeticMeaning: "前途自有定數無須過度操勞憂心，四處求神問卜反而徒增煩惱。只要靜待酉日（雞）與戌日（犬）過後，事情自然會有分曉。",
+        categories: {
+            "事業": "別再為尚未發生的事焦慮失眠！農曆八、九月或傍晚時分將有明確進展。",
+            "財運": "市場短期雜音多，無須天天盯盤焦慮，放寬心態反而能做出正確判斷。",
+            "感情": "順其自然是最好的相處之道，過度焦慮追問反而容易把對方推遠。",
+            "抉擇": "無須再四處詢問他人意見，給自己一週的冷靜期，答案自然浮現。"
+        },
+        advice: "宜放寬心懷、順其自然；忌庸人自擾、反覆猶豫。"
+    },
+    {
+        level: "上吉籤",
+        story: "范丹洗浴遇賢妻（清貧不改高潔之志，終得賢內助共度難關）",
+        poem: ["選出牡丹第一枝，", "勸君折取莫遲疑。", "世間若問相知處，", "萬事逢春正及時。"],
+        poeticMeaning: "精挑細選出最豔麗的第一枝牡丹花，勸你果斷摘取切莫遲疑！世間若問何處能遇知音，萬事逢春正是大好良機。",
+        categories: {
+            "事業": "絕佳的職缺、合作案或創業契機就在眼前，務必第一時間出手爭取，切莫猶豫！",
+            "財運": "看準優質龍頭標的即可果斷進場，良機稍縱即逝。",
+            "感情": "遇見心目中的理想對象！勇敢表白或求婚，成功率極高。",
+            "抉擇": "別再比較了！直接選擇「最頂尖、最讓你心動的第一首選」，莫再遲疑。"
+        },
+        advice: "宜當機立斷、把握首選；忌猶豫不決、錯失良機。"
+    },
+    {
+        level: "中平籤",
+        story: "胡完救文氏母女（路見不平拔刀相助，積善之家必有餘慶）",
+        poem: ["君爾何須問聖跡，", "自己心中皆有益。", "于今且看月中旬，", "凶事脫出化成吉。"],
+        poeticMeaning: "你又何必苦苦追問神明指示？你自己心中其實早已明白哪條路最有益處。且看本月中旬過後，所有不利因素皆會轉凶為吉。",
+        categories: {
+            "事業": "相信自己的專業直覺！月中過後專案進度將大幅好轉，無須過度自我懷疑。",
+            "財運": "財務壓力將在月中過後獲得舒緩，照著你原本的理財紀律執行即可。",
+            "感情": "你的直覺是準確的，傾聽內心真實聲音，月中過後雙方關係將迎來轉機。",
+            "抉擇": "你心底其實早就已經有答案了，只是缺一個推力——請勇敢相信你的第一直覺！"
+        },
+        advice: "宜信任直覺、堅定信念；忌自我懷疑、人云亦云。"
+    },
+    {
+        level: "上上籤",
+        story: "李存孝打虎（少年英雄神力驚人，一舉除害名震天下）",
+        poem: ["於今莫作此當時，", "虎落平陽被犬欺。", "世間凡事何難定，", "千山萬水也遲疑。"],
+        poeticMeaning: "當龍困淺灘、虎落平陽之際容易受人輕視，世間事若缺乏決斷力，即便走遍千山萬水也只會徒增遲疑。",
+        categories: {
+            "事業": "目前暫處下風或資源受限，切勿與基層小人計較，應想辦法回到能發揮你實力的舞台。",
+            "財運": "手頭資金緊縮時切忌打腫臉充胖子，集中火力保住核心資產。",
+            "感情": "在關係中若感到委屈卑微，需重新建立自我界線與自信，方能贏得尊重。",
+            "抉擇": "若問是否離開目前受委屈的環境，此籤建議「果斷離開平陽，重返屬於你的山林」。"
+        },
+        advice: "宜重整旗鼓、找回主場；忌在劣勢環境中消耗自信。"
+    },
+    {
+        level: "中吉籤",
+        story: "古城會關公斬蔡陽（千里尋兄終在古城相會，斬將立威消除誤會）",
+        poem: ["枯木可惜逢春時，", "如今還在暗中藏。", "寬心且守風霜退，", "還君依舊作乾坤。"],
+        poeticMeaning: "久經寒冬的枯木終於盼到春天來臨，雖然生機目前還隱藏在暗處未完全顯露，只要寬心守候風霜退去，依然能重掌乾坤。",
+        categories: {
+            "事業": "看似停滯甚至萎縮的業務其實正在暗中孕育新芽，切勿輕言放棄，轉機已近。",
+            "財運": "長期低迷的資產即將迎來估值修復，耐心持有等待春暖花開。",
+            "感情": "冷淡許久的關係即將重燃熱情，主動釋出一點溫暖便能融化冰雪。",
+            "抉擇": "舊有基礎仍有極大復活價值，選擇「在原有基礎上更新蛻變」勝過全盤放棄。"
+        },
+        advice: "宜耐心守候、枯木逢春；忌在寒冬盡頭砍斷希望。"
+    },
+    {
+        level: "下下籤",
+        story: "豬哥過柿山（貪吃不知險阻，陷於泥淖進退兩難之警世寓言）",
+        poem: ["漸漸看此月中和，", "過後須防未得高。", "改變顏色前途去，", "凡事必定見重勞。"],
+        poeticMeaning: "眼看這半個月尚算平和，但過了這段時間後須防運勢難以再攀高峰。若強行改變方向冒進，凡事必定要付出加倍辛勞。",
+        categories: {
+            "事業": "近期若想貿然轉行或擴編，將會面臨極高的學習與試錯成本，宜守成勿動。",
+            "財運": "獲利空間有限，切忌因貪心而追加槓桿，否則恐陷入反覆勞碌卻白忙的窘境。",
+            "感情": "關係容易陷入反覆磨合的疲憊期，不宜在此時做出結婚或同居等重大承諾。",
+            "抉擇": "若無百分之百把握，維持現狀比貿然改變更安全，避免事倍功半。"
+        },
+        advice: "宜量力而為、見好就收；忌貪心冒進、徒勞往返。"
+    },
+    {
+        level: "上吉籤",
+        story: "董永皇都市仙女（至孝感動天庭，七仙女下凡相助償清債務）",
+        poem: ["綠柳蒼蒼正當時，", "任君此去作乾坤。", "花果結實無殘謝，", "福祿自有慶家門。"],
+        poeticMeaning: "翠綠楊柳枝繁葉茂正逢大好時節，任憑你放手去開創屬於自己的新天地！花開結果飽滿無缺，福祿自然降臨家門。",
+        categories: {
+            "事業": "天時地利人和俱全！適合創業、開業、接任新職或啟動大型計畫，必能大獲成功。",
+            "財運": "財源滾滾、花果結實，正偏財皆有亮眼表現，投資回報豐碩。",
+            "感情": "感情甜蜜美滿，單身者桃花朵朵開，有伴者喜事臨門。",
+            "抉擇": "天時已至！大膽選擇「最具開創性、能讓你大展身手」的道路，放手去闖吧！"
+        },
+        advice: "宜大展鴻圖、積極進取；忌瞻前顧後、錯失黃金期。"
+    },
+    {
+        level: "中平籤",
+        story: "劉備求賢三顧茅廬（誠心三顧隆中，終得諸葛亮出山相助）",
+        poem: ["龍虎相交在門前，", "此事必定兩相連。", "黃金忽然變成鐵，", "何用作福問神仙。"],
+        poeticMeaning: "兩股強大力量在門前交會，事情彼此牽連複雜；若處置不當，原本看似黃金的美事恐會變成廢鐵，此時光靠求神也難以挽回。",
+        categories: {
+            "事業": "合約條款與合作條件暗藏玄機，務必逐字審閱，否則好案子也可能變成燙手山芋。",
+            "財運": "表面高報酬的投資案可能暗藏陷阱（黃金變鐵），切勿被高息假象迷惑。",
+            "感情": "一段關係中若夾雜第三方意見或複雜利益，容易讓原本單純的感情變質。",
+            "抉擇": "面對看似極具誘惑力的選項時務必提高警覺，仔細核實背後真相再做決定。"
+        },
+        advice: "宜明辨真偽、審慎核實；忌貪圖表面利益、輕信口頭承諾。"
+    },
+    {
+        level: "中吉籤",
+        story: "銅銀買紙靴（以假亂真終難長久，唯有真材實料方能行遠）",
+        poem: ["欲去長江水闊茫，", "行舟把定未遭風。", "戶內用心再作福，", "看看魚水得相逢。"],
+        poeticMeaning: "面對浩瀚長江，只要穩穩把住船舵便不會遭遇風浪。先在內部用心修整並累積福德，很快便能迎來魚水相逢的契機。",
+        categories: {
+            "事業": "先把內部流程與團隊默契整頓好，外部大客戶與合作機會自然會主動找上門。",
+            "財運": "穩健理財不躁進，先理清內部帳務與負債，財運自然逐步好轉。",
+            "感情": "先把自己照顧好、提升內在魅力，很快便能遇見與你契合的另一半。",
+            "抉擇": "選擇「先修內功、穩紮穩打」的方案，勝過急於向外擴張。"
+        },
+        advice: "宜修身齊家、穩健掌舵；忌心浮氣躁、向外盲求。"
+    },
+    {
+        level: "上吉籤",
+        story: "曹操潼關遇馬超（割鬚棄袍險象環生，冷靜應變終能轉危為安）",
+        poem: ["危險高山行過盡，", "莫嫌此路有重重。", "若見蘭桂漸漸發，", "長蛇反轉變成龍。"],
+        poeticMeaning: "最艱險的高山峻嶺你都已經走過來了，莫再嫌棄眼前還有些許小坡折。只要看見蘭花與丹桂漸漸綻放，長蛇也能蛻變為飛龍！",
+        categories: {
+            "事業": "最艱難的考核與低潮已成過去，農曆七、八月（蘭桂飄香之時）將迎來身分躍升。",
+            "財運": "由虧轉盈的關鍵轉折點已到，長線布局即將開始展現爆發力。",
+            "感情": "歷經長跑與考驗的戀情終於修成正果，彼此感情昇華到全新層次。",
+            "抉擇": "不要在終點前夕放棄！堅持走完這最後一哩路，蛻變就在眼前。"
+        },
+        advice: "宜堅持到底、迎接蛻變；忌功虧一簣、在終點前退縮。"
+    },
+    {
+        level: "上上籤",
+        story: "吳漢殺妻為母救主（大義滅親忠孝兩全，感動天地成就漢室中興）",
+        poem: ["此事何須用心機，", "前途變怪自然知。", "看看此去得和合，", "漸漸脫出見太平。"],
+        poeticMeaning: "這件事根本無須費盡心機算計，前途的變化與真相自然會水落石出。接下來局勢將走向和諧圓滿，逐步脫離困擾迎向太平。",
+        categories: {
+            "事業": "無須參與辦公室政治算計，憑藉真誠與實力自然能獲得應有的地位與和諧團隊。",
+            "財運": "財務狀況自然好轉，無須過度操作，簡簡單單反而賺得安穩。",
+            "感情": "真誠是唯一的必殺技，卸下防備坦誠相見，關係立刻融洽和美。",
+            "抉擇": "選擇「最單純、無須耍手段、讓你內心最坦然」的那條路即可。"
+        },
+        advice: "宜真誠坦蕩、順理成章；忌過度算計、畫蛇添足。"
+    },
+    {
+        level: "上上大吉",
+        story: "薛仁貴救駕（危難之際挺身護駕，獲封平遼王榮耀無比）",
+        poem: ["福如東海壽如山，", "君爾何須嘆苦難。", "命內自然逢大吉，", "祈保分明得自安。"],
+        poeticMeaning: "福氣深厚如東海、壽命綿長如泰山，你又何必為眼前的小波折嘆息？命運中自然逢凶化吉，心存善念必得平安順遂。",
+        categories: {
+            "事業": "貴人運與福報極旺！關鍵時刻總能化險為夷並立下大功，深受高層信賴。",
+            "財運": "財庫豐隆，正財偏財皆有佳音，適合長遠資產配置與家族規劃。",
+            "感情": "百年好合之象！家庭和樂融融，感情穩定幸福無憂。",
+            "抉擇": "放寬心大膽前行，無論選哪一條都能逢凶化吉，選最利於長遠發展者更佳。"
+        },
+        advice: "宜感恩惜福、樂觀進取；忌無病呻吟、過度擔憂。"
+    },
+    {
+        level: "中平籤",
+        story: "正德君戲李鳳姐（風流韻事一時歡愉，須防名分未定惹是非）",
+        poem: ["運逢得意身顯變，", "君爾身中皆有益。", "一向前途無難事，", "決意之中保清吉。"],
+        poeticMeaning: "時運正逢得意之際，身分地位有所提升，對你自身皆有助益。一路向前並無太大難事，只要意志堅定便能常保清吉。",
+        categories: {
+            "事業": "有外調、兼任或接觸新業務的機會，雖然忙碌但對履歷與身價大有加分。",
+            "財運": "正財運佳，多勞多得，但切忌因手頭寬裕而有不當的感情或娛樂花費。",
+            "感情": "桃花運極旺！單身者容易吸引異性目光，但已婚或有伴者務必潔身自愛。",
+            "抉擇": "選擇「能提升個人格局與名聲、且無損道德原則」的選項。"
+        },
+        advice: "宜堅定心志、潔身自愛；忌貪戀一時歡愉、名實不副。"
+    },
+    {
+        level: "中吉籤",
+        story: "劉備三顧茅廬（求賢若渴終獲臥龍先生傾囊相授，三分天下）",
+        poem: ["名顯有意在中央，", "不須祈禱心自安。", "看看早晚日過後，", "即時得意在其間。"],
+        poeticMeaning: "名聲與成就有望在核心舞台上大放異彩，無須過度焦慮祈禱也能心安。只要等到時機一到，立刻便能稱心如意。",
+        categories: {
+            "事業": "適合往大城市、總部或核心部門發展，你的才能將在中央舞台被看見。",
+            "財運": "主流龍頭產業能為你帶來穩健收益，無須偏信冷門小道消息。",
+            "感情": "真誠的付出終會打動對方芳心，就像三顧茅廬般，誠意是最大的關鍵。",
+            "抉擇": "在「邊緣保守」與「核心舞台」之間，請選擇站上中央舞台發揮影響力。"
+        },
+        advice: "宜誠意感人、瞄準核心；忌退縮邊緣、缺乏自信。"
+    },
+    {
+        level: "下下籤",
+        story: "楊文廣被困柳州城（孤軍深入遭敵圍困，亟需向外求援方能突圍）",
+        poem: ["意中若問神仙路，", "勸爾且退望高樓。", "寬心且守寬心坐，", "必然遇得貴人扶。"],
+        poeticMeaning: "心中若想詢問通往成功的捷徑，勸你暫且退一步登上高樓遠眺局勢。放寬心胸安靜守候，必定會遇見貴人前來扶助。",
+        categories: {
+            "事業": "目前切勿孤軍深入或強行攻堅，退居幕後整理資源並主動向外求援才是上策。",
+            "財運": "資金被套牢時切忌盲目加碼，耐心等待政策或大資金救援訊號。",
+            "感情": "給彼此一點空間冷靜（退望高樓），過度緊逼只會讓關係窒息。",
+            "抉擇": "目前不宜貿然前進，選擇「暫時退守、拉高視野重新評估」最能保平安。"
+        },
+        advice: "宜登高望遠、靜待援軍；忌孤軍冒進、硬碰硬。"
+    },
+    {
+        level: "上吉籤",
+        story: "三元及第（連中三元名震天下，寒窗苦讀終獲最高榮耀）",
+        poem: ["平生富貴成祿位，", "君家門戶定光輝。", "此中必定無損失，", "夫妻百歲喜相隨。"],
+        poeticMeaning: "一生的努力終將化為富貴與崇高地位，你的家族門戶必定光耀無比。這件事絕對不會有任何損失，夫妻百年好合喜樂相隨。",
+        categories: {
+            "事業": "考運、面試運與升遷運極佳！放手一搏必能金榜題名、獲得理想職位。",
+            "財運": "穩賺不賠之象，正財豐厚且能累積家族長遠資產。",
+            "感情": "百年好合、白頭偕老之上吉徵兆，極利於求婚、訂婚與成家。",
+            "抉擇": "這是一個零風險、高回報的絕佳機會，毫無懸念地答應並全力以赴吧！"
+        },
+        advice: "宜全力衝刺、喜迎佳音；忌妄自菲薄、錯失良機。"
+    },
+    {
+        level: "中平籤",
+        story: "王小姐為色事到公堂（一時糊塗惹上官非，提醒世人謹慎交友）",
+        poem: ["今行到手實難推，", "歌歌暢飲自徘徊。", "雞犬相聞消息近，", "婚姻夙世結成雙。"],
+        poeticMeaning: "眼前的局面已經落在手中難以推辭，表面看似歡暢卻內心徘徊不定。等到農曆八、九月消息傳來時，前世註定的良緣自會明朗。",
+        categories: {
+            "事業": "已接下的任務雖然棘手但無法推託，務必謹慎處理細節，秋季過後便能順利交差。",
+            "財運": "人情往來與交際應酬開銷增加，需防酒色財氣破財。",
+            "感情": "單身者秋季有望遇見宿世良緣；有伴者則需防範外界誘惑與桃色是非。",
+            "抉擇": "既然已經承諾就不要推辭，同時在決策時務必保持頭腦清醒，遠離酒色誘惑。"
+        },
+        advice: "宜謹慎交友、信守承諾；忌酒後失言、捲入複雜情感。"
+    },
+    {
+        level: "中吉籤",
+        story: "姜太公送飯為武吉掩卦（慈悲心腸暗中化解大劫，逢凶化吉）",
+        poem: ["一重江水一重山，", "誰知此去路又難。", "任他改求終不過，", "是非終久未得安。"],
+        poeticMeaning: "跨過一重江水又見一座高山，誰知這趟路途如此艱難。任憑你想盡辦法改弦易轍終究難以徹底避開，是非紛擾暫時難以平息。",
+        categories: {
+            "事業": "跨部門或外地業務阻力重重，短期內難以靠換方式解決，需有長期抗戰的心理準備。",
+            "財運": "求財之路波折多，不宜頻繁更換投資策略，守住現金最安穩。",
+            "感情": "外在環境與家人反對聲浪較大，需靠雙方堅定信念共同克服重重關卡。",
+            "抉擇": "這是一條艱辛的道路，若你沒有足夠的耐心與抗壓性，建議選擇較平穩的備案。"
+        },
+        advice: "宜多行善事、累積陰德以化劫；忌心浮氣躁、頻繁換跑道。"
+    },
+    {
+        level: "上吉籤",
+        story: "泗水亭長作天子（劉邦出身基層亭長，順應天命終成大漢開國皇帝）",
+        poem: ["一年作事急如飛，", "君爾寬心莫遲疑。", "貴人還在千里外，", "音信月中漸漸知。"],
+        poeticMeaning: "這一年來事情變化快如飛箭，勸你放寬心胸切莫猶豫遲疑。雖然貴人目前還在遠方，但本月中旬過後好消息便會漸漸傳來。",
+        categories: {
+            "事業": "外地市場、跨國業務或遠方獵頭將帶來極佳機會，月中旬後將收到正式通知。",
+            "財運": "動中生財！適合關注海外市場或跨區域貿易，資金流動帶來豐厚利潤。",
+            "感情": "遠距離戀愛或異地結識的對象將傳來佳音，主動聯繫能加速關係升溫。",
+            "抉擇": "不要只看眼前本地的小圈子，選擇「向外發展、眼光放遠」的選項將帶來大格局。"
+        },
+        advice: "宜放眼遠方、果斷迎變；忌畫地自限、因距離而卻步。"
+    },
+    {
+        level: "中平籤",
+        story: "洪益春留傘愛陳三（真情雖動人卻遭禮教阻隔，需耐心等待轉機）",
+        poem: ["客到前途多得利，", "君爾何故兩相疑。", "雖是中間逢進退，", "月出光輝得運時。"],
+        poeticMeaning: "遠方有貴客到來將為你帶來許多利益，你又何必與對方互相猜疑？雖然過程中難免進退猶豫，但只要月出光輝便能迎來好運。",
+        categories: {
+            "事業": "外部顧問、新客戶或新主管將帶來正面資源，請放下戒心積極配合。",
+            "財運": "合作生財之象，但雙方必須建立互信機制，月中過後獲利逐漸顯現。",
+            "感情": "彼此其實都有好感，卻因為害怕受傷而互相試探，主動跨出一步就能打破僵局。",
+            "抉擇": "放下不必要的猜忌與防備，選擇「願意與新夥伴攜手合作」的方向。"
+        },
+        advice: "宜開誠布公、互信合作；忌多疑試探、錯失良緣。"
+    },
+    {
+        level: "上上籤",
+        story: "孔明借東風（赤壁之戰前夕諸葛亮登壇借得東南風，火燒連環船大破曹軍）",
+        poem: ["花開今已結成果，", "富貴榮華終到老。", "君子小人相會合，", "萬事清吉莫煩惱。"],
+        poeticMeaning: "昔日種下的花朵如今已結出豐碩果實，富貴榮華一路相伴到老。無論君子或小人皆能圓融應對，萬事清吉無須煩惱。",
+        categories: {
+            "事業": "天時東風已到！過去所有的準備在此刻完美爆發，可謂水到渠成、大獲全勝。",
+            "財運": "投資開花結果，資產大幅增值，財運亨通無虞。",
+            "感情": "感情瓜熟蒂落，有情人終成眷屬，婚姻生活幸福美滿。",
+            "抉擇": "東風已至，萬事俱備！完全無須煩惱，照著你心中的藍圖放手執行即可。"
+        },
+        advice: "宜借力使力、大膽收割成果；忌猶豫不決、錯失東風。"
+    },
+    {
+        level: "中吉籤",
+        story: "江中立遇永祿君（微時相識結下善緣，他日飛黃騰達不忘提攜）",
+        poem: ["功名得意與君顯，", "前途富貴喜安然。", "若遇一輪明月照，", "十五團圓照滿天。"],
+        poeticMeaning: "功名與成就將為你帶來榮耀，前途富貴且安穩順遂。若遇見明月高照之時，便如十五滿月般圓滿無缺。",
+        categories: {
+            "事業": "升遷與考績表現優異，特別適合在團隊中展現領導協調力，獲得眾人擁戴。",
+            "財運": "正財穩健增長，農曆十五前後容易有獎金、分紅或好消息入帳。",
+            "感情": "感情圓滿和諧，單身者極易在節慶團聚場合遇見理想伴侶。",
+            "抉擇": "選擇「能展現你專業名聲、且過程安穩踏實」的選項，必能圓滿如意。"
+        },
+        advice: "宜廣結善緣、穩步高升；忌急躁冒進、破壞和諧。"
+    },
+    {
+        level: "中平籤",
+        story: "劉永作官蔭妻兒（勤政愛民終獲朝廷封賞，福澤庇蔭全家）",
+        poem: ["君爾寬心且自由，", "門庭清吉家無憂。", "財寶自然終吉利，", "凡事無傷不用求。"],
+        poeticMeaning: "勸你放寬心懷自在生活，家門清吉無憂無慮。財富自然會朝著吉利的方向累積，凡事平安無傷，無須過度強求。",
+        categories: {
+            "事業": "工作步調平穩無波，雖然沒有驚天動地的暴發，但勝在長久安穩、無後顧之憂。",
+            "財運": "平穩聚財之象，順其自然累積即可，切忌為了追求暴利而打亂現有生活。",
+            "感情": "細水長流的幸福最為珍貴，家人平安健康便是最大的福氣。",
+            "抉擇": "在「高風險高報酬」與「平安穩健」之間，此籤建議選擇後者，無傷便是福。"
+        },
+        advice: "宜知足常樂、守護家庭；忌貪多務得、自尋煩惱。"
+    },
+    {
+        level: "下下籤",
+        story: "蜻蜓誤入蜘蛛網（一時大意落入圈套，亟需貴人解救方能脫身）",
+        poem: ["災不單行禍重重，", "勸君謹慎莫輕從。", "若要安然求穩靜，", "等待雲開見日紅。"],
+        poeticMeaning: "禍不單行、考驗接踵而至，勸你務必提高警覺切莫輕易聽信他人。若想求得安穩平靜，唯有耐心等待烏雲散去、紅日重現。",
+        categories: {
+            "事業": "嚴防合約陷阱與小人連環計，任何文件簽署前務必再三核實，宜低調自保。",
+            "財運": "嚴防詐騙與連環虧損，切勿借錢給他人或參與高息集資。",
+            "感情": "容易同時面臨多重感情或家庭壓力，切勿在衝動下做出傷害彼此的決定。",
+            "抉擇": "前方暗藏陷阱，所有新邀約與新投資一律婉拒，保守觀望才是保命之道。"
+        },
+        advice: "宜提高警覺、明哲保身；忌輕信他人、盲目簽約。"
+    },
+    {
+        level: "中吉籤",
+        story: "王祥臥冰求鯉（至誠孝心感動天地，寒冬冰面竟躍出雙鯉）",
+        poem: ["言語雖多不可從，", "風雲靜處未行龍。", "暗中終得明消息，", "君爾何須問重重。"],
+        poeticMeaning: "周遭眾說紛紜雖多但不可盲從，在風雲尚未聚會之處巨龍尚在潛伏。你會在暗中獲得真正關鍵的明朗消息，無須再反覆追問。",
+        categories: {
+            "事業": "辦公室八卦與雜音極多，請保持獨立思考，不久後高層會私下給你明確指示。",
+            "財運": "市場小道消息真假難辨，切勿跟風殺進殺出，靜待確切財報或數據公布。",
+            "感情": "別聽旁人對你們感情指手畫腳，你們彼此私下的真心交流才最重要。",
+            "抉擇": "過濾掉所有外界雜音，靜下心來等待那個「真正可靠的一手消息」再做決定。"
+        },
+        advice: "宜獨立思考、去偽存真；忌道聽塗說、隨波逐流。"
+    },
+    {
+        level: "上吉籤",
+        story: "三寶太監下西洋（鄭和率領龐大船隊遠航西洋，揚威海外滿載而歸）",
+        poem: ["佛前發誓無異心，", "且看前途得好音。", "此物原來本是鐵，", "也能變化得成金。"],
+        poeticMeaning: "在神佛前發誓一心向善絕無二心，且看前途即將傳來大好佳音。這件事原本看似平凡如生鐵，在你的用心經營下也能點鐵成金！",
+        categories: {
+            "事業": "看似冷門或吃力不討好的專案，只要你全心投入，必能做出驚豔眾人的成績。",
+            "財運": "點鐵成金之象！原本不起眼的資產或副業，將為你帶來意想不到的豐厚回報。",
+            "感情": "只要對感情專一不二，平凡的日常相處也能昇華為羨煞旁人的神仙眷侶。",
+            "抉擇": "不要嫌棄眼前選項起點低，只要你全心全意投入，便能將它打造成黃金事業。"
+        },
+        advice: "宜專心致志、點鐵成金；忌三心二意、半途而廢。"
+    },
+    {
+        level: "中平籤",
+        story: "趙韓王半部論語治天下（趙普勤讀聖賢書以智輔君，穩健治理天下）",
+        poem: ["東西南北不堪行，", "前途此事正可當。", "勸君把定莫煩惱，", "家門自有保安康。"],
+        poeticMeaning: "四處奔波折騰反而不利，守住眼前正當的本業才是正道。勸你穩住陣腳無須煩惱，家門自然平安康泰。",
+        categories: {
+            "事業": "不宜頻繁出差或盲目擴張新據點，把現有業務做到極致便是最大競爭力。",
+            "財運": "遠方求財無利，守住本地與本業收入最為穩妥。",
+            "感情": "多花時間陪伴家人與伴侶，家庭和睦則萬事興旺。",
+            "抉擇": "拒絕外部花俏的誘惑，選擇「堅守本業、穩固後方」的方案。"
+        },
+        advice: "宜固本培元、安守本分；忌捨近求遠、四處奔波。"
+    },
+    {
+        level: "上吉籤",
+        story: "太白醉撈明月（詩仙李白浪漫豪邁，提醒世人分辨水中月與天上月）",
+        poem: ["功名事業本由天，", "不須掛念意懸懸。", "若問中間遲與速，", "風雲際會在眼前。"],
+        poeticMeaning: "功名與事業的成就自有天意安排，無須日夜掛念心中七上八下。若要問成功究竟是快是慢，風雲際會的大好時機就在眼前！",
+        categories: {
+            "事業": "升遷與成功的速度比你預期的還要快！機會隨時降臨，請隨時保持最佳狀態。",
+            "財運": "財運迅速回溫，把握眼前的市場契機，順勢操作必有所獲。",
+            "感情": "緣分說來就來，無須刻意強求，近期在自然互動中便會擦出火花。",
+            "抉擇": "時機已經成熟就在眼前，無須再擔心太早或太晚，果斷行動吧！"
+        },
+        advice: "宜放鬆心情、隨時準備接招；忌過度焦慮、患得患失。"
+    },
+    {
+        level: "中吉籤",
+        story: "蘇秦不第（早年遊說受挫遭家人冷眼，發憤苦讀終佩六國相印）",
+        poem: ["看君來問心中事，", "積善之家慶有餘。", "運亨財子雙雙至，", "指日喜氣溢門閭。"],
+        poeticMeaning: "看你虔誠前來詢問心中之事，積善之家必定福澤有餘！時運亨通之際，財富與貴人雙雙報到，不日便有喜氣洋溢家門。",
+        categories: {
+            "事業": "過去受過的冷眼與挫折都將化為動力，近期將迎來揚眉吐氣的升遷或錄取喜訊。",
+            "財運": "財運與福氣雙雙而至，過去累積的善緣將轉化為實質財富回報。",
+            "感情": "單身者喜迎良緣，已婚者有添丁或家庭喜慶之事降臨。",
+            "抉擇": "堅持你認為正確且善良的道路，苦盡甘來，好消息很快就會傳來。"
+        },
+        advice: "宜發憤圖強、廣積善德；忌因一時受挫而自我否定。"
+    },
+    {
+        level: "下下籤",
+        story: "呂布戲貂蟬（英雄難過美人關，陷入連環計導致眾叛親離）",
+        poem: ["孤燈寂寂夜沉沉，", "萬事清吉萬事成。", "若逢陰中有善果，", "燒得好香達神明。"],
+        poeticMeaning: "深夜孤燈寂靜之時最考驗內心定力，唯有心中不存邪念、真誠修德，方能化除暗中危機、轉為善果。",
+        categories: {
+            "事業": "目前處於孤立無援的思考期，切忌因一時誘惑而背棄原有團隊或原則。",
+            "財運": "財運暗淡，切忌沉迷賭博、投機或美色消費，守住清白與本金。",
+            "感情": "嚴防三角關係或曖昧誘惑，若心志不堅恐導致感情破裂、眾叛親離。",
+            "抉擇": "面臨誘惑性極強的選擇時務必三思，背信棄義的捷徑終將帶來災禍。"
+        },
+        advice: "宜守正不阿、慎獨自律；忌見利忘義、沉迷誘惑。"
+    },
+    {
+        level: "上吉籤",
+        story: "郭華醉酒誤佳期（幸得神明與有情人體諒，波折過後終成美眷）",
+        poem: ["進退不知所措時，", "且看前途得好音。", "若遇貴人相提攜，", "平步青雲上九天。"],
+        poeticMeaning: "正當你站在十字路口進退兩難、不知所措之時，前途即將傳來好消息。只要遇見貴人出手提攜，便能平步青雲直上九天。",
+        categories: {
+            "事業": "迷惘期即將結束！一位關鍵前輩或主管將為你指明方向並給予重要舞台。",
+            "財運": "投資遇到瓶頸時可請教專業理財顧問，調整配置後獲利將大幅躍升。",
+            "感情": "不知如何推進關係時，不妨請共同好友幫忙製造機會，立刻突破僵局。",
+            "抉擇": "自己拿不定主意時，去請教該領域最資深的貴人，他的建議將帶你平步青雲。"
+        },
+        advice: "宜虛心求教、借重貴人；忌閉門瞎猜、錯失良機。"
+    },
+    {
+        level: "中平籤",
+        story: "包公審郭槐（抽絲剝繭明察秋毫，終讓狸貓換太子真相大白）",
+        poem: ["一事已成一事休，", "只恐前途命有憂。", "若要安然求穩靜，", "等待時來始自由。"],
+        poeticMeaning: "一件事雖然成功了，另一件事卻可能暫時停擺，得失之間難免令人擔憂。若想求得安穩平靜，唯有耐心等待時機成熟方能自在。",
+        categories: {
+            "事業": "魚與熊掌不可兼得，必須果斷捨棄次要業務，集中資源保住核心專案。",
+            "財運": "有賺有賠、損益兩平之象，宜減少操作頻率，保本為第一要務。",
+            "感情": "為了維繫感情可能需要犧牲部分個人時間或嗜好，彼此溝通好平衡點即可。",
+            "抉擇": "兩個選項不可能全拿！請果斷捨棄其中一個，專心做好另一件事方能安然。"
+        },
+        advice: "宜有所取捨、集中火力；忌貪心全拿、顧此失彼。"
+    },
+    {
+        level: "上吉籤",
+        story: "薛丁山三請樊梨花（放下傲慢三顧誠請，終得女中豪傑相助破敵）",
+        poem: ["意中若問神仙路，", "勸爾且退望高樓。", "寬心且守寬心坐，", "必然遇得貴人扶。"],
+        poeticMeaning: "只要放下身段與成見，以最高誠意邀請賢能之人相助，登高望遠自然會遇見最佳拍檔。",
+        categories: {
+            "事業": "專案需要跨領域高手協助，誠心禮聘或合作將能化解所有技術難題。",
+            "財運": "善用專業人士的智慧理財，切勿獨斷獨行，合作共贏財源廣進。",
+            "感情": "放下無謂的面子與驕傲，真誠向對方低頭示愛，必能贏得美滿良緣。",
+            "抉擇": "選擇「放下身段、尋求強大盟友合作」的方案，勝算遠高於單打獨鬥。"
+        },
+        advice: "宜禮賢下士、真誠示好；忌死要面子、固執己見。"
+    },
+    {
+        level: "中吉籤",
+        story: "文王問卜（周文王演周易推演天地至理，順天應人開創盛世）",
+        poem: ["蛇身意欲變成龍，", "只恐命內運未通。", "久病且作寬心坐，", "言語雖多不可從。"],
+        poeticMeaning: "蛇身雖然渴望蛻變成飛龍，但目前時運尚未完全打通。面對長久的困擾請先放寬心靜養，外界眾說紛紜切莫盲從。",
+        categories: {
+            "事業": "轉型升級的野心很好，但目前條件尚未完全成熟，先打好基礎勿聽信誇大畫餅。",
+            "財運": "切勿幻想一夜暴富而投入高槓桿市場，穩健累積才是王道。",
+            "感情": "感情需要時間慢慢培養默契，切忌急於求成或受旁人流言影響。",
+            "抉擇": "蛻變需要時間火候，目前宜選擇「穩健過渡、繼續累積籌碼」的方案。"
+        },
+        advice: "宜循序漸進、靜養蓄勢；忌拔苗助長、輕信浮誇之言。"
+    },
+    {
+        level: "上上籤",
+        story: "皇都市上有神仙（繁華鬧市暗藏高人指點，誠心所至金石為開）",
+        poem: ["有心作福莫遲疑，", "求名清吉正當時。", "此事必能成會合，", "財寶自然喜相隨。"],
+        poeticMeaning: "有心行善積福就切莫遲疑，如今正是求取功名與成就的大好時機！你所期盼的合作與目標必定圓滿達成，財富自然喜相隨。",
+        categories: {
+            "事業": "天時已至！無論求職、升遷、創業或簽約皆無往不利，大膽行動必獲豐收。",
+            "財運": "正偏財運極旺，投資理財眼光精準，財富自然滾滾而來。",
+            "感情": "良緣天成！告白、求婚或復合皆能圓滿契合，喜氣洋洋。",
+            "抉擇": "不要再猶豫了！大膽選擇「最積極、最能實現你理想抱負」的道路，即刻出發！"
+        },
+        advice: "宜當機立斷、積極行動；忌遲疑觀望、錯過黃金時機。"
+    },
+    {
+        level: "上上大吉",
+        story: "宋郊兄弟同科及第（救蟻得福善報昭彰，兄弟雙雙高中狀元榜眼，六十甲子圓滿大吉）",
+        poem: ["月出光輝本清吉，", "浮雲總是蔽陰色。", "戶內用心再作福，", "當官分明便有益。"],
+        poeticMeaning: "六十甲子終極圓滿之籤！明月本就清吉皎潔，先前只是暫時被浮雲遮蔽；只要持續用心行善積福，前途光明無量、萬事大吉！",
+        categories: {
+            "事業": "苦盡甘來、功德圓滿！過去累積的所有善緣與專業將在此刻匯聚，迎來事業巔峰。",
+            "財運": "善財廣進、福澤綿長，正財豐厚且能長久守成，宜持續行善布施。",
+            "感情": "雲開見月，感情純淨真摯、互相成就，是攜手共度一生的上等良緣。",
+            "抉擇": "天地循環終歸圓滿，秉持善良與初心做出的選擇，必將為你開啟最光明的未來。"
+        },
+        advice: "宜行善積德、感恩回饋；忌驕傲自滿、忘記初心。"
+    }
+];
+
+const FORTUNE_60_DB = RAW_FORTUNES_60.map((item, idx) => ({
+    id: idx + 1,
+    numberStr: numToChinese(idx + 1),
+    ganzhi: GANZHI_60[idx],
+    ...item
+}));
+
+const CATEGORY_PLACEHOLDERS = {
+    "事業": "例如：近期轉職跳槽是否順利、升遷考核前景如何...",
+    "財運": "例如：下半年投資布局方向、是否適合進場或合夥...",
+    "感情": "例如：與心儀對象的發展機會、現有關係如何突破...",
+    "抉擇": "例如：該留在原公司（選項A）還是接受新邀約（選項B）..."
+};
+
+const CATEGORY_ICONS = {
+    "事業": "💼 事業功名",
+    "財運": "💰 財運投資",
+    "感情": "💕 感情姻緣",
+    "抉擇": "🧭 重大抉擇"
+};
+
+/**
+ * ============================================================================
+ * 2. Web Audio API 擬真廟宇聲學合成引擎（竹籤碰撞、木筊彈跳、古剎銅鐘）
+ * ============================================================================
+ */
+class TempleSoundSystem {
+    constructor() {
+        this.ctx = null;
+        this.enabled = true;
+    }
+
+    ensureContext() {
+        if (!this.ctx) {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            this.ctx = new AudioCtx();
+        }
+        if (this.ctx.state === 'suspended') {
+            this.ctx.resume();
+        }
+    }
+
+    toggle() {
+        this.enabled = !this.enabled;
+        if (this.enabled) this.ensureContext();
+        return this.enabled;
+    }
+
+    playBambooClack(intensity = 1.0) {
+        if (!this.enabled) return;
+        this.ensureContext();
+
+        const now = this.ctx.currentTime;
+        const baseFreq = 980 + Math.random() * 520;
+
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(baseFreq, now);
+        osc.frequency.exponentialRampToValueAtTime(baseFreq * 0.42, now + 0.048);
+
+        const vol = Math.min(0.32, 0.14 * intensity);
+        gain.gain.setValueAtTime(0.001, now);
+        gain.gain.linearRampToValueAtTime(vol, now + 0.004);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.055);
+
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.06);
+
+        const bufLen = Math.floor(this.ctx.sampleRate * 0.032);
+        const buf = this.ctx.createBuffer(1, bufLen, this.ctx.sampleRate);
+        const ch = buf.getChannelData(0);
+        for (let i = 0; i < bufLen; i++) {
+            ch[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufLen * 0.25));
+        }
+
+        const noise = this.ctx.createBufferSource();
+        noise.buffer = buf;
+
+        const filter = this.ctx.createBiquadFilter();
+        filter.type = 'bandpass';
+        filter.frequency.value = 2200 + Math.random() * 750;
+        filter.Q.value = 3.8;
+
+        const nGain = this.ctx.createGain();
+        nGain.gain.setValueAtTime(vol * 0.95, now);
+        nGain.gain.exponentialRampToValueAtTime(0.001, now + 0.032);
+
+        noise.connect(filter);
+        filter.connect(nGain);
+        nGain.connect(this.ctx.destination);
+        noise.start(now);
+    }
+
+    playJiaobeiDrop() {
+        if (!this.enabled) return;
+        this.ensureContext();
+
+        const bounces = [
+            { delay: 0, freq: 680, gain: 0.34 },
+            { delay: 115, freq: 740, gain: 0.28 },
+            { delay: 235, freq: 810, gain: 0.18 },
+            { delay: 330, freq: 860, gain: 0.10 }
+        ];
+
+        bounces.forEach(b => {
+            setTimeout(() => {
+                if (!this.enabled) return;
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(b.freq, now);
+                osc.frequency.exponentialRampToValueAtTime(b.freq * 0.48, now + 0.065);
+
+                gain.gain.setValueAtTime(0.001, now);
+                gain.gain.linearRampToValueAtTime(b.gain, now + 0.005);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.075);
+
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.08);
+            }, b.delay);
+        });
+    }
+
+    playTempleBell() {
+        if (!this.enabled) return;
+        this.ensureContext();
+
+        const now = this.ctx.currentTime;
+        const partials = [
+            { freq: 196.0, gain: 0.38, decay: 4.8 },
+            { freq: 392.8, gain: 0.18, decay: 3.5 },
+            { freq: 587.3, gain: 0.10, decay: 2.4 },
+            { freq: 987.7, gain: 0.05, decay: 1.4 }
+        ];
+
+        partials.forEach(p => {
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(p.freq, now);
+
+            gain.gain.setValueAtTime(0.0001, now);
+            gain.gain.linearRampToValueAtTime(p.gain, now + 0.02);
+            gain.gain.exponentialRampToValueAtTime(0.0001, now + p.decay);
+
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(now);
+            osc.stop(now + p.decay + 0.06);
+        });
+    }
+}
+
+const soundSystem = new TempleSoundSystem();
+
+/**
+ * ============================================================================
+ * 3. Three.js 3D 廟宇神案場景（八角籤桶、獨立前置「甲子靈籤」木牌、立體雙筊杯）
+ * ============================================================================
+ */
+let scene, camera, renderer, clock, raycaster, pointerVec;
+let bucketGroup;
+let bambooSticks = [];
+let selectedStick = null;
+let stickAuraLight = null;
+
+let jiaobeiGroup;
+let jiaoMeshL, jiaoMeshR;
+let clickableMeshes = [];
+
+let candleLightL, candleLightR, candleFlameL, candleFlameR;
+let smokeParticles = [];
+
+const state = {
+    selectedCategory: "事業",
+    strictThreeMode: true,
+    isShaking: false,
+    shakeTimer: 0,
+    shakeDuration: 2.1,
+    hasDrawnStick: false,
+    stickRiseT: 0,
+    currentFortune: null,
+    consecutiveShengjiao: 0,
+    isThrowingJiao: false,
+    jiaoAnimT: 0,
+    jiaoDuration: 0.9,
+    jiaoTargetL: { flatUp: true, rotY: -0.35, posX: -0.65, posZ: 2.0 },
+    jiaoTargetR: { flatUp: false, rotY: 0.42, posX: 0.65, posZ: 2.1 },
+    clackCooldown: 0,
+    isDraggingBucket: false,
+    dragStartX: 0,
+    dragStartY: 0,
+    manualTiltX: 0,
+    manualTiltZ: 0
+};
+
+// 動態計算最佳相機距離：確保頂端抽出的竹籤紅頭、八角籤桶、中段牌匾與前方紅木筊杯 100% 完整入鏡
+function syncCameraViewport() {
+    const wrapper = document.getElementById('canvas-wrapper');
+    if (!wrapper || !renderer || !camera) return;
+
+    const w = Math.max(1, wrapper.clientWidth);
+    const h = Math.max(1, wrapper.clientHeight);
+    const aspect = w / h;
+
+    camera.aspect = aspect;
+
+    // 根據寬高比自適應調整攝影機距離，寬屏與窄屏（如 Stage 3 左欄 38%）皆完整不裁切
+    const dist = aspect < 0.85 ? (10.5 + (0.85 - aspect) * 6.5) : 10.6;
+    const camY = aspect < 0.85 ? 5.6 : 5.3;
+
+    camera.position.set(0, camY, Math.min(16.0, dist));
+    camera.lookAt(0, 1.35, 0.45);
+    camera.updateProjectionMatrix();
+
+    renderer.setSize(w, h);
+}
+
+function init3D() {
+    const wrapper = document.getElementById('canvas-wrapper');
+    const w = wrapper.clientWidth || window.innerWidth;
+    const h = wrapper.clientHeight || window.innerHeight;
+
+    scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x130704);
+    scene.fog = new THREE.FogExp2(0x130704, 0.032);
+
+    camera = new THREE.PerspectiveCamera(42, w / h, 0.1, 100);
+
+    renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    wrapper.appendChild(renderer.domElement);
+
+    clock = new THREE.Clock();
+    raycaster = new THREE.Raycaster();
+    pointerVec = new THREE.Vector2();
+
+    setupLightsAndAltar();
+    buildOctagonalBucket();
+    build3DJiaobeiPair();
+    buildIncenseBurnerAndSmoke();
+    setup3DInteractions();
+
+    const resizeObserver = new ResizeObserver(() => {
+        syncCameraViewport();
+    });
+    resizeObserver.observe(wrapper);
+
+    syncCameraViewport();
+    animate();
+}
+
+function setupLightsAndAltar() {
+    const ambient = new THREE.AmbientLight(0xffe4b5, 0.68);
+    scene.add(ambient);
+
+    const mainSpot = new THREE.SpotLight(0xffe2a8, 1.6);
+    mainSpot.position.set(2.4, 12.0, 6.8);
+    mainSpot.angle = Math.PI / 4.0;
+    mainSpot.penumbra = 0.65;
+    mainSpot.castShadow = true;
+    mainSpot.shadow.mapSize.width = 1024;
+    mainSpot.shadow.mapSize.height = 1024;
+    scene.add(mainSpot);
+
+    const rimLight = new THREE.DirectionalLight(0xd4af37, 0.5);
+    rimLight.position.set(-4, 6, -5);
+    scene.add(rimLight);
+
+    // 紅木神案桌面
+    const altarGeo = new THREE.BoxGeometry(12.0, 0.6, 8.8);
+    const altarMat = new THREE.MeshStandardMaterial({
+        color: 0x290f09,
+        roughness: 0.38,
+        metalness: 0.22
+    });
+    const altarMesh = new THREE.Mesh(altarGeo, altarMat);
+    altarMesh.position.set(0, -0.3, 0.6);
+    altarMesh.receiveShadow = true;
+    scene.add(altarMesh);
+
+    const goldMat = new THREE.MeshStandardMaterial({ color: 0xd4af37, roughness: 0.25, metalness: 0.85 });
+    const trimMesh = new THREE.Mesh(new THREE.BoxGeometry(12.05, 0.08, 0.08), goldMat);
+    trimMesh.position.set(0, -0.02, 5.0);
+    scene.add(trimMesh);
+
+    // 左右紅燭
+    const createCandle = (x, z) => {
+        const g = new THREE.Group();
+        g.position.set(x, 0, z);
+
+        const base = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.42, 0.22, 24), goldMat);
+        base.position.y = 0.11;
+        g.add(base);
+
+        const wax = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.17, 0.19, 1.35, 20),
+            new THREE.MeshStandardMaterial({ color: 0x9e1b1b, roughness: 0.4 })
+        );
+        wax.position.y = 0.88;
+        wax.castShadow = true;
+        g.add(wax);
+
+        const flame = new THREE.Mesh(
+            new THREE.ConeGeometry(0.085, 0.3, 16),
+            new THREE.MeshBasicMaterial({ color: 0xffcc44 })
+        );
+        flame.position.y = 1.7;
+        g.add(flame);
+
+        const pLight = new THREE.PointLight(0xff8c24, 1.2, 8.5);
+        pLight.position.set(0, 1.85, 0.2);
+        g.add(pLight);
+
+        scene.add(g);
+        return { light: pLight, flame: flame };
+    };
+
+    const cL = createCandle(-3.1, -1.25);
+    const cR = createCandle(3.1, -1.25);
+    candleLightL = cL.light;
+    candleFlameL = cL.flame;
+    candleLightR = cR.light;
+    candleFlameR = cR.flame;
+}
+
+// --- 建構紅木鑲金邊「八角籤桶」與完全前置無遮擋的「甲子靈籤」木牌 ---
+function buildOctagonalBucket() {
+    bucketGroup = new THREE.Group();
+    bucketGroup.position.set(0, 0, -0.35);
+
+    const rTop = 1.16;
+    const rBot = 0.98;
+    const height = 2.45;
+    const radialSegments = 8;
+
+    const outerGeo = new THREE.CylinderGeometry(rTop, rBot, height, radialSegments, 1, true);
+    outerGeo.rotateY(Math.PI / 8);
+    const rosewoodMat = new THREE.MeshStandardMaterial({
+        color: 0x5c1810,
+        roughness: 0.3,
+        metalness: 0.2,
+        side: THREE.DoubleSide
+    });
+    const outerMesh = new THREE.Mesh(outerGeo, rosewoodMat);
+    outerMesh.position.y = height / 2;
+    outerMesh.castShadow = true;
+    outerMesh.receiveShadow = true;
+    bucketGroup.add(outerMesh);
+    clickableMeshes.push(outerMesh);
+
+    const bottomGeo = new THREE.CylinderGeometry(rBot, rBot * 1.03, 0.22, radialSegments);
+    bottomGeo.rotateY(Math.PI / 8);
+    const bottomMesh = new THREE.Mesh(bottomGeo, rosewoodMat);
+    bottomMesh.position.y = 0.11;
+    bucketGroup.add(bottomMesh);
+
+    const goldMat = new THREE.MeshStandardMaterial({
+        color: 0xe2bc4e,
+        emissive: 0x3b2604,
+        roughness: 0.22,
+        metalness: 0.88
+    });
+
+    // 三道金色八角箍環（中環外半徑 = 1.07 + 0.042 = 1.112）
+    [
+        { y: height - 0.03, r: rTop + 0.015, tube: 0.045 },
+        { y: height * 0.52, r: (rTop + rBot) / 2 + 0.01, tube: 0.038 },
+        { y: 0.15, r: rBot + 0.02, tube: 0.045 }
+    ].forEach(cfg => {
+        const octRingGeo = new THREE.TorusGeometry(cfg.r, cfg.tube, 8, radialSegments);
+        octRingGeo.rotateX(Math.PI / 2);
+        octRingGeo.rotateY(Math.PI / 8);
+        const ringMesh = new THREE.Mesh(octRingGeo, goldMat);
+        ringMesh.position.y = cfg.y;
+        bucketGroup.add(ringMesh);
+    });
+
+    // 1. 高解析 512x1024 Canvas 紋理，預留充足上下左右邊距，確保「甲子靈籤」四字 100% 完整清晰
+    const plaqueCanvas = document.createElement('canvas');
+    plaqueCanvas.width = 512;
+    plaqueCanvas.height = 1024;
+    const pCtx = plaqueCanvas.getContext('2d');
+
+    // 深紅木底色
+    pCtx.fillStyle = '#2d0905';
+    pCtx.fillRect(0, 0, 512, 1024);
+
+    // 雙層金色描邊框
+    pCtx.strokeStyle = '#e5be53';
+    pCtx.lineWidth = 18;
+    pCtx.strokeRect(24, 24, 464, 976);
+    pCtx.lineWidth = 6;
+    pCtx.strokeRect(46, 46, 420, 932);
+
+    // 四個直排金字（上下預留充足安全邊距）
+    pCtx.fillStyle = '#fae08c';
+    pCtx.font = '900 156px "Noto Serif TC", serif';
+    pCtx.textAlign = 'center';
+    pCtx.textBaseline = 'middle';
+
+    const chars = ['甲', '子', '靈', '籤'];
+    const yPositions = [215, 415, 615, 815];
+    chars.forEach((ch, idx) => {
+        pCtx.fillText(ch, 256, yPositions[idx]);
+    });
+
+    const plaqueTex = new THREE.CanvasTexture(plaqueCanvas);
+    plaqueTex.anisotropy = 4;
+
+    // 2. 立體牌匾幾何體（厚度 0.06，中心置於 z = 1.26，前面位於 z = 1.29，完全在金色箍環前方絕不穿模！）
+    const plaqueDepth = 0.06;
+    const plaqueGeo = new THREE.BoxGeometry(0.72, 1.48, plaqueDepth);
+    const plaqueSideMat = new THREE.MeshStandardMaterial({ color: 0xb88928, roughness: 0.3, metalness: 0.75 });
+    const plaqueFrontMat = new THREE.MeshStandardMaterial({ map: plaqueTex, roughness: 0.28, metalness: 0.35 });
+
+    const plaqueMaterials = [
+        plaqueSideMat, plaqueSideMat,
+        plaqueSideMat, plaqueSideMat,
+        plaqueFrontMat, plaqueSideMat
+    ];
+
+    const plaqueMesh = new THREE.Mesh(plaqueGeo, plaqueMaterials);
+    plaqueMesh.position.set(0, height * 0.51, 1.26);
+    plaqueMesh.castShadow = true;
+    bucketGroup.add(plaqueMesh);
+    clickableMeshes.push(plaqueMesh);
+
+    // 24 支紅頭竹籤分佈於八角籤桶內
+    const stickCount = 24;
+    const stickHeight = 3.25;
+    const stickGeo = new THREE.BoxGeometry(0.085, stickHeight, 0.034);
+    const tipGeo = new THREE.BoxGeometry(0.09, 0.4, 0.038);
+
+    const bambooMat = new THREE.MeshStandardMaterial({ color: 0xdcb878, roughness: 0.55 });
+    const redTipMat = new THREE.MeshStandardMaterial({ color: 0xb91c1c, roughness: 0.35 });
+
+    for (let i = 0; i < stickCount; i++) {
+        const stickGroup = new THREE.Group();
+
+        const bodyMesh = new THREE.Mesh(stickGeo, bambooMat.clone());
+        bodyMesh.castShadow = true;
+        stickGroup.add(bodyMesh);
+
+        const tipMesh = new THREE.Mesh(tipGeo, redTipMat);
+        tipMesh.position.y = stickHeight / 2 - 0.2;
+        stickGroup.add(tipMesh);
+
+        const ringRadius = i < 8 ? 0.3 : 0.65;
+        const angle = i * 2.399963;
+        const bx = Math.cos(angle) * ringRadius;
+        const bz = Math.sin(angle) * ringRadius;
+        const by = 1.72 + (Math.random() - 0.5) * 0.14;
+
+        stickGroup.position.set(bx, by, bz);
+
+        const tiltX = Math.sin(angle) * (0.06 + ringRadius * 0.16);
+        const tiltZ = -Math.cos(angle) * (0.06 + ringRadius * 0.16);
+        const rotY = angle + Math.PI / 2;
+        stickGroup.rotation.set(tiltX, rotY, tiltZ);
+
+        bucketGroup.add(stickGroup);
+
+        bambooSticks.push({
+            group: stickGroup,
+            bodyMesh: bodyMesh,
+            basePos: new THREE.Vector3(bx, by, bz),
+            baseRot: new THREE.Euler(tiltX, rotY, tiltZ),
+            phase: Math.random() * Math.PI * 2
+        });
+    }
+
+    stickAuraLight = new THREE.PointLight(0xffd700, 0, 4.5);
+    bucketGroup.add(stickAuraLight);
+
+    scene.add(bucketGroup);
+}
+
+// --- 建構一對立體 3D 紅色新月形「雙筊杯」（完整置於籤桶前方神案上） ---
+function createSingleJiaobeiMesh() {
+    const crescentShape = new THREE.Shape();
+    crescentShape.moveTo(-0.56, 0);
+    crescentShape.bezierCurveTo(-0.32, 0.34, 0.32, 0.34, 0.56, 0);
+    crescentShape.bezierCurveTo(0.28, 0.11, -0.28, 0.11, -0.56, 0);
+
+    const extrudeSettings = {
+        steps: 2,
+        depth: 0.14,
+        bevelEnabled: true,
+        bevelThickness: 0.08,
+        bevelSize: 0.035,
+        bevelSegments: 5
+    };
+
+    const geo = new THREE.ExtrudeGeometry(crescentShape, extrudeSettings);
+    geo.rotateX(-Math.PI / 2);
+    geo.center();
+
+    const posAttr = geo.attributes.position;
+    for (let i = 0; i < posAttr.count; i++) {
+        const y = posAttr.getY(i);
+        if (y < -0.02) posAttr.setY(i, -0.02);
+    }
+    geo.computeVertexNormals();
+
+    const jiaoGroup = new THREE.Group();
+
+    const redLacquerMat = new THREE.MeshStandardMaterial({
+        color: 0xb91c1c,
+        roughness: 0.28,
+        metalness: 0.15
+    });
+    const bodyMesh = new THREE.Mesh(geo, redLacquerMat);
+    bodyMesh.castShadow = true;
+    bodyMesh.receiveShadow = true;
+    jiaoGroup.add(bodyMesh);
+
+    const flatPlaneGeo = new THREE.ShapeGeometry(crescentShape);
+    flatPlaneGeo.rotateX(Math.PI / 2);
+    flatPlaneGeo.center();
+    const woodFlatMat = new THREE.MeshStandardMaterial({
+        color: 0xe6c384,
+        roughness: 0.65,
+        side: THREE.DoubleSide
+    });
+    const flatMesh = new THREE.Mesh(flatPlaneGeo, woodFlatMat);
+    flatMesh.position.y = -0.022;
+    jiaoGroup.add(flatMesh);
+
+    bodyMesh.userData.isJiaobei = true;
+    flatMesh.userData.isJiaobei = true;
+    clickableMeshes.push(bodyMesh, flatMesh);
+
+    return jiaoGroup;
+}
+
+function build3DJiaobeiPair() {
+    jiaobeiGroup = new THREE.Group();
+
+    jiaoMeshL = createSingleJiaobeiMesh();
+    jiaoMeshR = createSingleJiaobeiMesh();
+
+    jiaoMeshL.position.set(-0.65, 0.14, 2.0);
+    jiaoMeshL.rotation.set(Math.PI, -0.35, 0);
+
+    jiaoMeshR.position.set(0.65, 0.14, 2.1);
+    jiaoMeshR.rotation.set(0, 0.42, 0);
+
+    jiaobeiGroup.add(jiaoMeshL);
+    jiaobeiGroup.add(jiaoMeshR);
+    scene.add(jiaobeiGroup);
+}
+
+// --- 建構香爐與裊裊上升粒子香煙 ---
+function buildIncenseBurnerAndSmoke() {
+    const bronzeMat = new THREE.MeshStandardMaterial({
+        color: 0x8c6223,
+        roughness: 0.35,
+        metalness: 0.78
+    });
+    const burner = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.42, 0.55, 24), bronzeMat);
+    burner.position.set(0, 0.275, -2.15);
+    burner.castShadow = true;
+    scene.add(burner);
+
+    const smokeGeo = new THREE.SphereGeometry(0.14, 10, 10);
+    for (let i = 0; i < 28; i++) {
+        const mat = new THREE.MeshBasicMaterial({ color: 0xd8cfc2, transparent: true, opacity: 0 });
+        const mesh = new THREE.Mesh(smokeGeo, mat);
+        resetSmoke(mesh, true);
+        scene.add(mesh);
+        smokeParticles.push(mesh);
+    }
+}
+
+function resetSmoke(mesh, randomY = false) {
+    mesh.position.set(
+        (Math.random() - 0.5) * 0.65,
+        randomY ? 0.6 + Math.random() * 5.0 : 0.6,
+        -2.15 + (Math.random() - 0.5) * 0.4
+    );
+    mesh.userData = {
+        speedY: 0.45 + Math.random() * 0.35,
+        swaySpeed: 1.2 + Math.random() * 1.0,
+        swayAmp: 0.18 + Math.random() * 0.22,
+        phase: Math.random() * Math.PI * 2,
+        maxLife: 4.5 + Math.random() * 2.2,
+        age: randomY ? Math.random() * 4.5 : 0
+    };
+}
+
+// --- 3D 畫布交互 ---
+function setup3DInteractions() {
+    const dom = renderer.domElement;
+
+    const getHitObject = (clientX, clientY) => {
+        const rect = dom.getBoundingClientRect();
+        pointerVec.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+        pointerVec.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+        raycaster.setFromCamera(pointerVec, camera);
+        const hits = raycaster.intersectObjects(clickableMeshes, false);
+        return hits.length > 0 ? hits[0].object : null;
+    };
+
+    const onDown = (clientX, clientY) => {
+        if (state.isShaking || state.isThrowingJiao) return;
+
+        const hit = getHitObject(clientX, clientY);
+        if (hit && hit.userData.isJiaobei && state.hasDrawnStick) {
+            triggerThrowJiaobei();
+            return;
+        }
+
+        state.isDraggingBucket = true;
+        state.dragStartX = clientX;
+        state.dragStartY = clientY;
+    };
+
+    const onMove = (clientX, clientY) => {
+        if (!state.isDraggingBucket || state.isShaking) return;
+        const dx = clientX - state.dragStartX;
+        const dy = clientY - state.dragStartY;
+
+        state.manualTiltZ = THREE.MathUtils.clamp(-dx * 0.004, -0.35, 0.35);
+        state.manualTiltX = THREE.MathUtils.clamp(dy * 0.004, -0.35, 0.35);
+
+        if (Math.hypot(dx, dy) > 45) {
+            state.isDraggingBucket = false;
+            state.manualTiltX = 0;
+            state.manualTiltZ = 0;
+            triggerShakeBucket();
+        }
+    };
+
+    const onUp = (clientX, clientY) => {
+        if (!state.isDraggingBucket) return;
+        const dist = Math.hypot(clientX - state.dragStartX, clientY - state.dragStartY);
+        state.isDraggingBucket = false;
+        state.manualTiltX = 0;
+        state.manualTiltZ = 0;
+
+        if (dist < 10 && !state.isShaking) {
+            triggerShakeBucket();
+        }
+    };
+
+    dom.addEventListener('mousedown', e => onDown(e.clientX, e.clientY));
+    window.addEventListener('mousemove', e => onMove(e.clientX, e.clientY));
+    window.addEventListener('mouseup', e => onUp(e.clientX, e.clientY));
+
+    dom.addEventListener('touchstart', e => {
+        if (e.touches.length > 0) onDown(e.touches[0].clientX, e.touches[0].clientY);
+    }, { passive: true });
+    dom.addEventListener('touchmove', e => {
+        if (e.touches.length > 0) onMove(e.touches[0].clientX, e.touches[0].clientY);
+    }, { passive: true });
+    dom.addEventListener('touchend', e => {
+        if (e.changedTouches.length > 0) onUp(e.changedTouches[0].clientX, e.changedTouches[0].clientY);
+    });
+
+    window.addEventListener('resize', syncCameraViewport);
+}
+
+// --- 主動畫與物理迴圈 ---
+function animate() {
+    requestAnimationFrame(animate);
+
+    const dt = Math.min(clock.getDelta(), 0.05);
+    const elapsed = clock.getElapsedTime();
+
+    if (candleLightL && candleLightR) {
+        candleLightL.intensity = 1.2 + Math.sin(elapsed * 11.3) * 0.14;
+        candleLightR.intensity = 1.2 + Math.cos(elapsed * 10.1) * 0.14;
+        candleFlameL.scale.set(1, 0.92 + Math.sin(elapsed * 14) * 0.12, 1);
+        candleFlameR.scale.set(1, 0.92 + Math.cos(elapsed * 13) * 0.12, 1);
+    }
+
+    smokeParticles.forEach(mesh => {
+        const u = mesh.userData;
+        u.age += dt;
+        if (u.age >= u.maxLife) {
+            resetSmoke(mesh, false);
+            return;
+        }
+        const ratio = u.age / u.maxLife;
+        mesh.position.y += u.speedY * dt;
+        mesh.position.x += Math.sin(elapsed * u.swaySpeed + u.phase) * u.swayAmp * dt;
+        mesh.scale.setScalar(0.6 + ratio * 2.1);
+        mesh.material.opacity = Math.sin(ratio * Math.PI) * 0.13;
+    });
+
+    if (state.isShaking) {
+        state.shakeTimer += dt;
+        const t = state.shakeTimer / state.shakeDuration;
+        const env = Math.sin(Math.min(1, t) * Math.PI);
+
+        bucketGroup.rotation.x = 0.22 * env + Math.sin(elapsed * 26) * 0.15 * env;
+        bucketGroup.rotation.z = Math.sin(elapsed * 21) * 0.26 * env;
+        bucketGroup.position.y = Math.abs(Math.sin(elapsed * 24)) * 0.2 * env;
+
+        bambooSticks.forEach((st, idx) => {
+            const jump = Math.abs(Math.sin(elapsed * 29 + st.phase)) * 0.4 * env;
+            st.group.position.set(
+                st.basePos.x + Math.cos(elapsed * 31 + idx) * 0.035 * env,
+                st.basePos.y + jump,
+                st.basePos.z + Math.sin(elapsed * 29 + idx) * 0.035 * env
+            );
+            st.group.rotation.x = st.baseRot.x + Math.sin(elapsed * 25 + st.phase) * 0.13 * env;
+            st.group.rotation.z = st.baseRot.z + Math.cos(elapsed * 23 + st.phase) * 0.13 * env;
+        });
+
+        state.clackCooldown -= dt;
+        if (state.clackCooldown <= 0 && env > 0.25) {
+            soundSystem.playBambooClack(env);
+            state.clackCooldown = 0.08 + Math.random() * 0.055;
+        }
+
+        if (state.shakeTimer >= state.shakeDuration) {
+            completeShakeAndPickStick();
+        }
+    } else {
+        bucketGroup.rotation.x += (state.manualTiltX - bucketGroup.rotation.x) * 8 * dt;
+        bucketGroup.rotation.z += (state.manualTiltZ - bucketGroup.rotation.z) * 8 * dt;
+        bucketGroup.position.y += (0 - bucketGroup.position.y) * 8 * dt;
+
+        bambooSticks.forEach(st => {
+            if (st === selectedStick) return;
+            st.group.position.lerp(st.basePos, 8 * dt);
+            st.group.rotation.x += (st.baseRot.x - st.group.rotation.x) * 8 * dt;
+            st.group.rotation.z += (st.baseRot.z - st.group.rotation.z) * 8 * dt;
+        });
+    }
+
+    if (state.hasDrawnStick && selectedStick) {
+        state.stickRiseT = Math.min(1, state.stickRiseT + dt * 1.5);
+        const ease = 1 - Math.pow(1 - state.stickRiseT, 3);
+
+        selectedStick.group.position.x = THREE.MathUtils.lerp(selectedStick.basePos.x, 0, ease);
+        selectedStick.group.position.y = THREE.MathUtils.lerp(selectedStick.basePos.y, 3.15 + Math.sin(elapsed * 3.2) * 0.07, ease);
+        selectedStick.group.position.z = THREE.MathUtils.lerp(selectedStick.basePos.z, 0.28, ease);
+
+        selectedStick.group.rotation.x = THREE.MathUtils.lerp(selectedStick.baseRot.x, 0.12, ease);
+        selectedStick.group.rotation.y = THREE.MathUtils.lerp(selectedStick.baseRot.y, 0, ease);
+        selectedStick.group.rotation.z = THREE.MathUtils.lerp(selectedStick.baseRot.z, 0, ease);
+
+        stickAuraLight.position.copy(selectedStick.group.position);
+        stickAuraLight.position.y += 0.55;
+        stickAuraLight.intensity = (1.65 + Math.sin(elapsed * 5) * 0.35) * ease;
+    } else {
+        stickAuraLight.intensity = 0;
+    }
+
+    if (state.isThrowingJiao) {
+        state.jiaoAnimT += dt;
+        const p = Math.min(1, state.jiaoAnimT / state.jiaoDuration);
+
+        let arcY = 0.14;
+        if (p < 0.72) {
+            const subP = p / 0.72;
+            arcY = 0.14 + Math.sin(subP * Math.PI) * 2.25;
+        } else {
+            const bounceP = (p - 0.72) / 0.28;
+            arcY = 0.14 + Math.sin(bounceP * Math.PI) * 0.35;
+        }
+
+        const targetRotXL = state.jiaoTargetL.flatUp ? Math.PI : 0;
+        jiaoMeshL.position.x = THREE.MathUtils.lerp(-0.45, state.jiaoTargetL.posX, p);
+        jiaoMeshL.position.z = THREE.MathUtils.lerp(1.75, state.jiaoTargetL.posZ, p);
+        jiaoMeshL.position.y = arcY;
+        jiaoMeshL.rotation.x = THREE.MathUtils.lerp(Math.PI * 4, targetRotXL, 1 - Math.pow(1 - p, 2.5));
+        jiaoMeshL.rotation.y = THREE.MathUtils.lerp(0, state.jiaoTargetL.rotY, p);
+        jiaoMeshL.rotation.z = Math.sin(p * Math.PI * 3) * (1 - p) * 0.8;
+
+        const targetRotXR = state.jiaoTargetR.flatUp ? Math.PI : 0;
+        jiaoMeshR.position.x = THREE.MathUtils.lerp(0.45, state.jiaoTargetR.posX, p);
+        jiaoMeshR.position.z = THREE.MathUtils.lerp(1.75, state.jiaoTargetR.posZ, p);
+        jiaoMeshR.position.y = arcY * 0.96;
+        jiaoMeshR.rotation.x = THREE.MathUtils.lerp(-Math.PI * 4, targetRotXR, 1 - Math.pow(1 - p, 2.5));
+        jiaoMeshR.rotation.y = THREE.MathUtils.lerp(0, state.jiaoTargetR.rotY, p);
+        jiaoMeshR.rotation.z = -Math.sin(p * Math.PI * 3) * (1 - p) * 0.8;
+
+        if (p >= 1) {
+            finishThrowJiaobei();
+        }
+    }
+
+    renderer.render(scene, camera);
+}
+
+/**
+ * ============================================================================
+ * 4. 三階段互動流程控制
+ * ============================================================================
+ */
+function triggerShakeBucket() {
+    if (state.isShaking || state.isThrowingJiao) return;
+
+    soundSystem.ensureContext();
+    state.isShaking = true;
+    state.shakeTimer = 0;
+    state.hasDrawnStick = false;
+    state.consecutiveShengjiao = 0;
+
+    // 回到階段一/二視圖（右側籤詩收合、左側控制欄顯示）
+    document.getElementById('app-stage').classList.remove('stage-revealed');
+    document.getElementById('stage3-topleft-bar').classList.add('hidden');
+    document.getElementById('stage2-top-badge').classList.add('hidden');
+
+    if (selectedStick) {
+        selectedStick.bodyMesh.material.emissive.setHex(0x000000);
+        selectedStick.bodyMesh.material.emissiveIntensity = 0;
+        selectedStick = null;
+    }
+
+    updateShengjiaoLamps();
+    document.getElementById('shaking-banner').classList.remove('hidden');
+}
+
+function completeShakeAndPickStick() {
+    state.isShaking = false;
+    state.hasDrawnStick = true;
+    state.stickRiseT = 0;
+    state.consecutiveShengjiao = 0;
+
+    const fortuneIdx = Math.floor(Math.random() * FORTUNE_60_DB.length);
+    const stickVisualIdx = Math.floor(Math.random() * bambooSticks.length);
+
+    selectedStick = bambooSticks[stickVisualIdx];
+    state.currentFortune = FORTUNE_60_DB[fortuneIdx];
+
+    selectedStick.bodyMesh.material.emissive.setHex(0xd4af37);
+    selectedStick.bodyMesh.material.emissiveIntensity = 0.65;
+
+    soundSystem.playBambooClack(1.4);
+
+    const stickFullTitle = `${state.currentFortune.numberStr}【${state.currentFortune.ganzhi}】`;
+
+    document.getElementById('shaking-banner').classList.add('hidden');
+    document.getElementById('top-badge-text').textContent = stickFullTitle;
+    document.getElementById('stage2-top-badge').classList.remove('hidden');
+
+    // 左側面板切換至 Stage 2（擲筊與確定此籤）
+    document.getElementById('panel-stick-title').textContent = stickFullTitle;
+    document.getElementById('panel-selected-cat').textContent = CATEGORY_ICONS[state.selectedCategory];
+    document.getElementById('jiaobei-feedback').innerHTML = `<span class="text-[#e8cf96]">靈籤已升起！請點擊「誠心擲筊請示」確認神意</span>`;
+
+    updateShengjiaoLamps();
+    document.getElementById('btn-throw-jiaobei').disabled = false;
+    document.getElementById('panel-stage1').classList.add('hidden');
+    document.getElementById('panel-stage2').classList.remove('hidden');
+}
+
+function triggerThrowJiaobei() {
+    if (!state.hasDrawnStick || state.isThrowingJiao || state.isShaking) return;
+
+    soundSystem.playJiaobeiDrop();
+    state.isThrowingJiao = true;
+    state.jiaoAnimT = 0;
+
+    document.getElementById('btn-throw-jiaobei').disabled = true;
+    document.getElementById('jiaobei-feedback').innerHTML = `<span class="text-[#fde047] animate-pulse">木筊騰空翻轉中，誠心靜候神明示現...</span>`;
+
+    const roll = Math.random();
+    let flatL, flatR;
+    if (roll < 0.62) {
+        const swap = Math.random() < 0.5;
+        flatL = swap;
+        flatR = !swap;
+    } else if (roll < 0.81) {
+        flatL = true;
+        flatR = true;
+    } else {
+        flatL = false;
+        flatR = false;
+    }
+
+    state.jiaoTargetL = {
+        flatUp: flatL,
+        rotY: -0.25 + (Math.random() - 0.5) * 0.55,
+        posX: -0.62 + (Math.random() - 0.5) * 0.25,
+        posZ: 2.0 + (Math.random() - 0.5) * 0.25
+    };
+    state.jiaoTargetR = {
+        flatUp: flatR,
+        rotY: 0.35 + (Math.random() - 0.5) * 0.55,
+        posX: 0.62 + (Math.random() - 0.5) * 0.25,
+        posZ: 2.1 + (Math.random() - 0.5) * 0.25
+    };
+}
+
+function finishThrowJiaobei() {
+    state.isThrowingJiao = false;
+    const btnThrow = document.getElementById('btn-throw-jiaobei');
+    btnThrow.disabled = false;
+
+    const flatL = state.jiaoTargetL.flatUp;
+    const flatR = state.jiaoTargetR.flatUp;
+    const feedbackEl = document.getElementById('jiaobei-feedback');
+    const requiredWins = state.strictThreeMode ? 3 : 1;
+
+    if (flatL !== flatR) {
+        state.consecutiveShengjiao++;
+        updateShengjiaoLamps();
+
+        if (state.consecutiveShengjiao >= requiredWins) {
+            feedbackEl.innerHTML = `<span class="text-[#fde047] font-black">✨【聖筊圓滿】神明應允此籤！請點擊下方「確定此籤」展開右側籤解</span>`;
+            btnThrow.disabled = true;
+        } else {
+            feedbackEl.innerHTML = `<span class="text-[#86efac] font-bold">【聖筊】獲第 ${state.consecutiveShengjiao} 聖筊！請繼續擲第 ${state.consecutiveShengjiao + 1} 筊</span>`;
+        }
+    } else if (flatL && flatR) {
+        state.consecutiveShengjiao = 0;
+        updateShengjiaoLamps();
+        feedbackEl.innerHTML = `<span class="text-[#fdba74] font-bold">【笑筊】（兩平面）神明微笑示意心意未定，請靜心再擲</span>`;
+    } else {
+        state.consecutiveShengjiao = 0;
+        updateShengjiaoLamps();
+        feedbackEl.innerHTML = `<span class="text-[#fca5a5] font-bold">【陰筊】（兩凸面）神明指示此籤非君所屬，建議重新搖桶抽籤</span>`;
+    }
+}
+
+function updateShengjiaoLamps() {
+    const requiredWins = state.strictThreeMode ? 3 : 1;
+    document.getElementById('required-jiao-text').textContent = state.strictThreeMode ? "三枚聖筊" : "一枚聖筊";
+
+    for (let i = 1; i <= 3; i++) {
+        const lamp = document.getElementById(`lamp-${i}`);
+        if (i <= state.consecutiveShengjiao) {
+            lamp.classList.add('lit');
+        } else {
+            lamp.classList.remove('lit');
+        }
+        lamp.parentElement.style.display = (i <= requiredWins) ? 'flex' : 'none';
+    }
+
+    document.getElementById('btn-throw-text').textContent = `誠心擲筊請示 (${state.consecutiveShengjiao}/${requiredWins})`;
+
+    // 達成聖筊門檻才解鎖「確定此籤」按鈕
+    const btnConfirm = document.getElementById('btn-confirm-stick');
+    btnConfirm.disabled = state.consecutiveShengjiao < requiredWins;
+}
+
+// Stage 2 -> Stage 3：左側步驟欄收起、3D 籤桶平滑左移（38%）、右側展開宣紙籤詩（62%）
+function confirmAndRevealSplitStage() {
+    if (!state.currentFortune) return;
+
+    soundSystem.playTempleBell();
+
+    const f = state.currentFortune;
+    const cat = state.selectedCategory;
+    const prayerRaw = document.getElementById('prayer-input').value.trim();
+    const prayerText = prayerRaw.length > 0 ? prayerRaw : `心中默禱【${CATEGORY_ICONS[cat]}】相關事宜`;
+
+    document.getElementById('detail-ganzhi').textContent = `${f.ganzhi}籤`;
+    document.getElementById('detail-number').textContent = f.numberStr;
+
+    const badgeEl = document.getElementById('detail-level-badge');
+    badgeEl.textContent = f.level;
+    if (f.level.includes('下')) {
+        badgeEl.style.borderColor = '#4b5563';
+        badgeEl.style.color = '#374151';
+        badgeEl.style.background = 'rgba(75, 85, 99, 0.1)';
+    } else if (f.level.includes('中平')) {
+        badgeEl.style.borderColor = '#92400e';
+        badgeEl.style.color = '#92400e';
+        badgeEl.style.background = 'rgba(146, 64, 14, 0.08)';
+    } else {
+        badgeEl.style.borderColor = '#b91c1c';
+        badgeEl.style.color = '#b91c1c';
+        badgeEl.style.background = 'rgba(185, 28, 28, 0.08)';
+    }
+
+    document.getElementById('detail-prayer').textContent = prayerText;
+    document.getElementById('detail-focus-tag').textContent = CATEGORY_ICONS[cat];
+    document.getElementById('detail-core-title').textContent = `★ 【本籤核心專解 • ${CATEGORY_ICONS[cat]}】`;
+    document.getElementById('detail-core-content').textContent = f.categories[cat];
+
+    // 渲染古典直排七言絕句（每句獨立 div 並強制單列直排不換行）
+    const poemEl = document.getElementById('detail-poem');
+    poemEl.innerHTML = f.poem.map(line => `<div class="poem-vertical-line">${line}</div>`).join('');
+
+    document.getElementById('detail-story').textContent = f.story;
+    document.getElementById('detail-poetic-meaning').textContent = f.poeticMeaning;
+
+    const orderedCats = [cat, ...Object.keys(CATEGORY_ICONS).filter(k => k !== cat)];
+    const allCatsContainer = document.getElementById('detail-all-categories');
+    allCatsContainer.innerHTML = orderedCats.map(k => {
+        const isFocus = k === cat;
+        return `
+            <div class="${isFocus ? 'bg-[#fff7e6] border-2 border-[#b91c1c]' : 'bg-[#fbf6ea] border border-[#d4ba8a]'} rounded-xl p-3">
+                <div class="font-bold ${isFocus ? 'text-[#9e1b1b]' : 'text-[#7c2d12]'} mb-1">
+                    ${CATEGORY_ICONS[k]} ${isFocus ? '（本問重點）' : ''}
+                </div>
+                <p class="text-[#3e2518] leading-relaxed">${f.categories[k]}</p>
+            </div>
+        `;
+    }).join('');
+
+    document.getElementById('detail-advice').textContent = f.advice;
+
+    // 啟動三欄動態轉場：左側步驟欄收起、3D 籤桶左移至 38%、右側宣紙卷軸展開 62%
+    document.getElementById('stage3-topleft-bar').classList.remove('hidden');
+    document.getElementById('app-stage').classList.add('stage-revealed');
+    document.getElementById('scroll-stage').scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+// Stage 3 -> 返回 Stage 1：右側卷軸收起、左側步驟面板恢復、3D 籤桶移回主舞台中央
+function resetBackToCenterStage() {
+    state.isShaking = false;
+    state.hasDrawnStick = false;
+    state.currentFortune = null;
+    state.consecutiveShengjiao = 0;
+
+    if (selectedStick) {
+        selectedStick.bodyMesh.material.emissive.setHex(0x000000);
+        selectedStick.bodyMesh.material.emissiveIntensity = 0;
+        selectedStick = null;
+    }
+
+    document.getElementById('app-stage').classList.remove('stage-revealed');
+    document.getElementById('stage3-topleft-bar').classList.add('hidden');
+    document.getElementById('stage2-top-badge').classList.add('hidden');
+    document.getElementById('panel-stage2').classList.add('hidden');
+    document.getElementById('panel-stage1').classList.remove('hidden');
+}
+
+function bindUIEvents() {
+    document.querySelectorAll('.cat-pill').forEach(btn => {
+        btn.addEventListener('click', () => {
+            document.querySelectorAll('.cat-pill').forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            const cat = btn.getAttribute('data-cat');
+            state.selectedCategory = cat;
+            document.getElementById('prayer-input').placeholder = CATEGORY_PLACEHOLDERS[cat];
+        });
+    });
+
+    document.getElementById('btn-clear-prayer').addEventListener('click', () => {
+        const inp = document.getElementById('prayer-input');
+        inp.value = '';
+        inp.focus();
+    });
+
+    document.getElementById('btn-shake').addEventListener('click', triggerShakeBucket);
+    document.getElementById('btn-reshake').addEventListener('click', () => {
+        document.getElementById('panel-stage2').classList.add('hidden');
+        document.getElementById('panel-stage1').classList.remove('hidden');
+        triggerShakeBucket();
+    });
+
+    document.getElementById('btn-throw-jiaobei').addEventListener('click', triggerThrowJiaobei);
+    document.getElementById('btn-confirm-stick').addEventListener('click', confirmAndRevealSplitStage);
+    document.getElementById('btn-skip-jiaobei').addEventListener('click', confirmAndRevealSplitStage);
+
+    document.getElementById('btn-restart-topleft').addEventListener('click', resetBackToCenterStage);
+    document.getElementById('btn-restart-bottom').addEventListener('click', resetBackToCenterStage);
+
+    document.getElementById('toggle-strict-mode').addEventListener('change', (e) => {
+        state.strictThreeMode = e.target.checked;
+        document.getElementById('strict-mode-label').textContent = state.strictThreeMode ? "嚴格三聖筊制" : "單筊速覽";
+        state.consecutiveShengjiao = 0;
+        updateShengjiaoLamps();
+    });
+
+    document.getElementById('btn-audio-toggle').addEventListener('click', () => {
+        const isOn = soundSystem.toggle();
+        document.getElementById('audio-icon').textContent = isOn ? '🔊' : '🔇';
+        document.getElementById('audio-label').textContent = isOn ? '禪音' : '靜音';
+    });
+}
+
+window.onload = function () {
+    init3D();
+    bindUIEvents();
+};
+</script>
+</body>
+</html>
